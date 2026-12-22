@@ -74,3 +74,7 @@ For running Alpine you have two options:
 You can do both options over SSH as well.
 
 The default password of the user "alpine" is "alpine".
+
+Both ways of starting Alpine make the Kindle's storage (/mnt/us, the folder you see over USB) available inside Alpine at /home/alpine/kindle, and unmount it again when Alpine exits. The warning above applies to it as well: don't use USB mass storage while Alpine is running.
+
+The panel shows the battery level using the dotfiles' getBat.sh, and has a keyboard button that shows or hides the on-screen keyboard (Onboard), or starts it again if it was closed. The keyboard is docked to the bottom of the screen.

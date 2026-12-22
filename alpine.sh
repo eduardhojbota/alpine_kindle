@@ -14,6 +14,9 @@ if [ "$(mount | grep /tmp/alpine)" ] ; then
 	mount -o bind /proc /tmp/alpine/proc
 	mount -o bind /sys /tmp/alpine/sys
 	mount -o bind /var/run/dbus/ /tmp/alpine/run/dbus/
+	# Kindle user storage (/mnt/us) at ~/kindle inside Alpine
+	mkdir -p /tmp/alpine/home/alpine/kindle
+	mount -o bind /mnt/us /tmp/alpine/home/alpine/kindle
 	cp /etc/hosts /tmp/alpine/etc/hosts
 	chmod a+w /dev/shm
 fi
@@ -30,6 +33,7 @@ else
 
 	echo "Unmounting Alpine rootfs"
 	LOOPDEV="$(mount | grep loop | grep /tmp/alpine | cut -d" " -f1)"
+	umount /tmp/alpine/home/alpine/kindle
 	umount /tmp/alpine/run/dbus/
 	umount /tmp/alpine/sys
 	sleep 1
@@ -44,6 +48,7 @@ else
 	do
 		echo "Alpine is still mounted, trying again shortly.."
 		sleep 3
+		umount /tmp/alpine/home/alpine/kindle 2>/dev/null
 		umount /tmp/alpine || true
 	done
 	echo "Alpine unmounted"

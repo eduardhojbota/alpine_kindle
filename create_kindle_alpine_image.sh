@@ -11,6 +11,69 @@ ARCH="armv7"
 MNT="/mnt/alpine"
 IMAGE="./alpine.ext3"
 IMAGESIZE=2048 # Megabytes
+# Desktop fixes applied as root after the dotfiles are pulled. Any failure leaves /image-setup-failed so the build fails.
+# - The dotfiles' battery panel plugin can't read Kindle batteries and takes the panel down; replace it with a
+#   Generic Monitor running the dotfiles' Kindle-aware getBat.sh, bounded by a timeout.
+# - Add a panel button that shows/hides Onboard, or starts it again after it was closed.
+# - Write Onboard's settings (bottom docking) straight into alpine's dconf database: "dconf load" needs a D-Bus
+#   session, which doesn't exist while the image is built.
+DESKTOPFIX=$(cat <<'EOF'
+fail() { echo "ERROR: $*"; touch /image-setup-failed; }
+mkdir -p /usr/local/bin
+cat > /usr/local/bin/kindle-battery <<'SCRIPT'
+#!/bin/sh
+LEVEL="$(timeout 5 /home/alpine/.local/bin/getBat.sh 2>/dev/null | head -n 1)"
+echo "${LEVEL:-N/A}"
+SCRIPT
+cat > /usr/local/bin/onboard-toggle <<'SCRIPT'
+#!/bin/sh
+# Toggle a running Onboard over D-Bus; otherwise start it (Onboard itself refuses to run twice).
+if dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+	org.freedesktop.DBus.NameHasOwner string:org.onboard.Onboard 2>/dev/null | grep -q 'boolean true'; then
+	exec dbus-send --session --type=method_call --dest=org.onboard.Onboard \
+		/org/onboard/Onboard/Keyboard org.onboard.Onboard.Keyboard.ToggleVisible
+fi
+exec onboard
+SCRIPT
+chmod 755 /usr/local/bin/kindle-battery /usr/local/bin/onboard-toggle
+
+PANEL_XML=/home/alpine/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml
+if grep -q 'type="string" value="battery"/>' "$PANEL_XML"; then
+	sed -i 's#<property name="\(plugin-[0-9]*\)" type="string" value="battery"/>#<property name="\1" type="string" value="genmon"><property name="command" type="string" value="/usr/local/bin/kindle-battery"/><property name="use-label" type="bool" value="false"/><property name="update-period" type="int" value="60000"/><property name="enable-single-row" type="bool" value="true"/></property>#' "$PANEL_XML"
+	rm -f /home/alpine/.config/xfce4/panel/battery-*.rc
+else
+	echo "WARNING: no battery plugin found in $PANEL_XML, battery widget left unchanged"
+fi
+if grep -q '<value type="int" value="3"/>' "$PANEL_XML" && ! grep -q 'name="plugin-13"' "$PANEL_XML"; then
+	mkdir -p /home/alpine/.config/xfce4/panel/launcher-13
+	cat > /home/alpine/.config/xfce4/panel/launcher-13/onboard-toggle.desktop <<'DESKTOP'
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Keyboard
+Comment=Show or hide the on-screen keyboard
+Exec=/usr/local/bin/onboard-toggle
+Icon=onboard
+Terminal=false
+StartupNotify=false
+DESKTOP
+	sed -i -e 's#<value type="int" value="3"/>#&<value type="int" value="13"/>#' \
+		-e 's#<property name="plugin-3" type="string" value="launcher">#<property name="plugin-13" type="string" value="launcher"><property name="items" type="array"><value type="string" value="onboard-toggle.desktop"/></property><property name="disable-tooltips" type="bool" value="true"/><property name="show-label" type="bool" value="false"/></property>&#' "$PANEL_XML"
+	grep -q 'name="plugin-13"' "$PANEL_XML" || fail "could not add the keyboard button to $PANEL_XML"
+else
+	fail "unexpected panel layout in $PANEL_XML, keyboard button not added"
+fi
+
+mkdir -p /tmp/onboard-dconf /home/alpine/.config/dconf
+sed 's#^\[\([^]/][^]]*\)\]$#[org/onboard/\1]#; s#^\[/\]$#[org/onboard]#' \
+	/home/alpine/.config/org_onboard.dconf.dump > /tmp/onboard-dconf/onboard
+dconf compile /home/alpine/.config/dconf/user /tmp/onboard-dconf || fail "dconf compile failed"
+rm -rf /tmp/onboard-dconf
+chown -R alpine:alpine /home/alpine/.config
+DOCKING="$(su alpine -c 'XDG_RUNTIME_DIR=/tmp dconf read /org/onboard/window/docking-enabled; XDG_RUNTIME_DIR=/tmp dconf read /org/onboard/window/docking-edge')"
+[ "$(echo $DOCKING)" = "true 'bottom'" ] || fail "Onboard docking settings missing from alpine's dconf database (got: $DOCKING)"
+EOF
+)
 ALPINESETUP="source /etc/profile
 echo kindle > /etc/hostname
 echo \"nameserver 8.8.8.8\" > /etc/resolv.conf
@@ -19,7 +82,7 @@ apk update
 apk upgrade
 cat /etc/alpine-release
 apk add xorg-server-xephyr xwininfo xdotool xinput dbus-x11 dconf sudo bash nano git fastfetch
-apk add desktop-file-utils adwaita-icon-theme xfce4 xfce4-terminal thunar
+apk add desktop-file-utils adwaita-icon-theme xfce4 xfce4-terminal thunar xfce4-genmon-plugin
 apk add font-dejavu font-noto ttf-liberation
 apk add onboard firefox-esr
 adduser alpine -D
@@ -31,8 +94,8 @@ su alpine -c \"cd ~
 git init
 git remote add origin https://github.com/schuhumi/alpine_kindle_dotfiles
 git pull origin master
-git reset --hard origin/master
-dconf load /org/onboard/ < ~/.config/org_onboard.dconf.dump\"
+git reset --hard origin/master\"
+$DESKTOPFIX
 
 echo \"You're now dropped into an interactive shell in Alpine, feel free to explore and type exit to leave.\"
 sh"
@@ -90,8 +153,14 @@ chmod +x "$MNT/startgui.sh"
 
 # CHROOT
 cp $(which qemu-arm-static) "$MNT/usr/bin/"
+rm -f "$MNT/image-setup-failed"
 chroot /mnt/alpine/ qemu-arm-static /bin/sh -c "$ALPINESETUP"
 rm "$MNT/usr/bin/qemu-arm-static"
+SETUPFAILED="no"
+if [ -e "$MNT/image-setup-failed" ]; then
+	SETUPFAILED="yes"
+	rm "$MNT/image-setup-failed"
+fi
 
 # UNMOUNT IMAGE & CLEANUP
 sync
@@ -110,3 +179,8 @@ echo "Alpine unmounted"
 echo "Cleaning up"
 rm /tmp/apk-tools-static.apk
 rm -r /tmp/sbin
+
+if [ "$SETUPFAILED" = "yes" ]; then
+	echo "ERROR: Alpine setup reported errors (see above), the image is incomplete"
+	exit 1
+fi
