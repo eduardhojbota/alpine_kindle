@@ -1,0 +1,2 @@
+description = "Alpine base system and command-line utilities"
+packages = ["alpine-base", "sudo", "bash", "nano", "git", "fastfetch"]

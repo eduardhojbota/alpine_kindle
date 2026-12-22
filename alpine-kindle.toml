@@ -1,0 +1,4 @@
+alpine = "3.25"
+platform = "linux/arm/v7"
+image_mib = 2048
+default_profile = "xfce"

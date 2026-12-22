@@ -11,24 +11,30 @@ permissions:
   contents: read
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m tools.akb lint
+      - run: python3 -m unittest discover -s tests
+
   build:
+    needs: lint
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up QEMU ARM emulation
+      - name: Install build prerequisites
         run: |
-          sudo apt update
-          sudo apt install qemu-user-binfmt file gzip zip -y
-          # Ubuntu 26.04 ships a static qemu-arm but no qemu-arm-static, which the image script runs and copies into the chroot.
-          file -L /usr/bin/qemu-arm | grep -q 'static'
+          sudo apt-get update
+          sudo apt-get install -y qemu-user-binfmt libarchive-tools
           grep -q '^enabled' /proc/sys/fs/binfmt_misc/qemu-arm
-          sudo ln -sf /usr/bin/qemu-arm /usr/local/bin/qemu-arm-static
 
       - name: Build image
         run: |
-          ./create_kindle_alpine_image.sh
-          ./create_release.sh
+          python3 -m tools.akb build
+          python3 -m tools.akb verify
+          python3 -m tools.akb package
 
       - name: Upload a Build Artifact
         uses: actions/upload-artifact@v4

@@ -1,0 +1,3 @@
+description = "Generic Monitor battery indicator"
+requires = ["onboard-keyboard"]
+packages = ["xfce4-genmon-plugin"]
