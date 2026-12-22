@@ -140,68 +140,111 @@ unmount_alpine() {
     return 1
 }
 
+kindle_home_app=com.lab126.booklet.home
+kindle_home_timeout=60
+
+kindle_log() {
+    echo "$(date '+%H:%M:%S') $*"
+}
+
+kindle_job_status() {
+    status "$1" 2>&1 || :
+}
+
+# Waits until appmgrd reports a stock foreground app after a Home request.
 kindle_home() (
-    home=com.lab126.booklet.home
+    previous='<unread>'
     requested=no
     next_request=0
-    previous=
-    for tick in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
-        if active=$(lipc-get-prop -s com.lab126.appmgrd activeApp); then
-            if [ "$tick" = 0 ] || [ "$active" != "$previous" ]; then
-                echo "Kindle activeApp: ${active:-<none>}"
-            fi
-            previous=$active
-            case "$requested:$active" in
-                yes:"$home"|yes:"app://$home") return 0 ;;
-            esac
-            # A successful LIPC write queues navigation; wait for activeApp to change.
-            if [ "$tick" -ge "$next_request" ] && [ "$tick" -lt 16 ]; then
-                next_request=$((tick + 4))
-                echo 'Requesting Kindle Home.'
-                if lipc-set-prop -s com.lab126.appmgrd start "app://$home"; then
-                    requested=yes
-                fi
-            fi
+    tick=0
+    while [ "$tick" -le "$kindle_home_timeout" ]; do
+        if output=$(lipc-get-prop -s com.lab126.appmgrd activeApp 2>&1); then
+            active=$output
+            state="activeApp: ${active:-<none>}"
+        else
+            active=
+            state="activeApp unavailable: ${output:-exit status $?}"
         fi
-        [ "$tick" -eq 16 ] || sleep 1
+        if [ "$state" != "$previous" ]; then
+            kindle_log "Kindle $state"
+            previous=$state
+        fi
+        case "$requested:$active" in
+            yes:|yes:xephyr|yes:app://xephyr|no:*) ;;
+            *)
+                kindle_log 'Kindle foreground app restored.'
+                return 0 ;;
+        esac
+        # Firmware with a KPP Home job only accepts Home once that job runs.
+        kpp=$(status kppmainapp 2>/dev/null) || kpp=
+        if [ -n "$output" ] && [ "$tick" -ge "$next_request" ]; then
+            case "$kpp" in
+                ''|*start/running*)
+                    next_request=$((tick + 5))
+                    kindle_log "Requesting app://$kindle_home_app."
+                    if result=$(lipc-set-prop -s com.lab126.appmgrd start "app://$kindle_home_app" 2>&1); then
+                        requested=yes
+                    else
+                        kindle_log "Home request failed (exit status $?): $result"
+                    fi ;;
+            esac
+        fi
+        tick=$((tick + 1))
+        sleep 1
     done
-    echo "Kindle Home not confirmed (last activeApp: ${previous:-<unavailable>})." >&2
+    kindle_log "Kindle Home not confirmed after ${kindle_home_timeout}s ($previous)."
     return 1
 )
 
+kindle_reboot() {
+    kindle_log 'Rebooting the Kindle as the last recovery step; Alpine is no longer running.'
+    sync
+    reboot
+    kindle_log "Reboot request failed (exit status $?). Hold the power button to restart the Kindle."
+    return 1
+}
+
 restore_kindle_gui() (
-    gui_status=$(status lab126_gui) || gui_status=
-    echo "Kindle GUI before restore: ${gui_status:-<unavailable>}"
-    gui_started=yes
+    gui_status=$(kindle_job_status lab126_gui)
+    kindle_log "Kindle GUI before restore: ${gui_status:-<unavailable>}"
     case "$gui_status" in
-        'lab126_gui start/running'*)
-            # Failed Alpine pre-start can reach post-stop without stopping the Kindle UI.
-            active=$(lipc-get-prop -s com.lab126.appmgrd activeApp) || active=
-            echo "Kindle GUI already running; activeApp: ${active:-<unavailable>}"
+        *start/running*)
+            # Failed Alpine pre-start reaches post-stop without stopping the Kindle UI.
+            active=$(lipc-get-prop -s com.lab126.appmgrd activeApp 2>&1) || active=
+            kindle_log "Kindle GUI already running; activeApp: ${active:-<unavailable>}"
             case "$active" in
                 xephyr|app://xephyr) ;;
                 *) return 0 ;;
             esac ;;
-        *) start lab126_gui || gui_started=no ;;
+        *)
+            command start lab126_gui || kindle_log "start lab126_gui failed (exit status $?)." ;;
     esac
 
-    if [ "$gui_started" = yes ]; then
-        status lab126_gui || :
-        if command -v lipc-get-prop >/dev/null && command -v lipc-set-prop >/dev/null; then
-            kindle_home && return 0
-        else
-            echo 'Kindle LIPC tools unavailable; leaving the stock GUI running.' >&2
-            return 0
+    for attempt in 1 2; do
+        if [ "$attempt" = 2 ]; then
+            kindle_log 'Restarting the Kindle GUI once to recover Home.'
+            stop lab126_gui || kindle_log "stop lab126_gui failed (exit status $?)."
+            command start lab126_gui || kindle_log "start lab126_gui failed (exit status $?)."
         fi
-    fi
-
-    echo 'Retrying recovery with one clean restart of the Kindle GUI.' >&2
-    status lab126_gui || :
-    stop lab126_gui || :
-    if start lab126_gui; then
-        status lab126_gui || :
+        kindle_log "Kindle GUI: $(kindle_job_status lab126_gui)"
+        kpp=$(status kppmainapp 2>/dev/null) || kpp=
+        [ -z "$kpp" ] || kindle_log "Kindle KPP Home: $kpp"
+        if ! command -v lipc-get-prop >/dev/null || ! command -v lipc-set-prop >/dev/null; then
+            kindle_log 'Kindle LIPC tools are unavailable; cannot confirm Home.'
+            break
+        fi
+        ready=$(lipc-get-prop -i com.lab126.kaf frameworkStarted 2>&1) || :
+        kindle_log "Kindle frameworkStarted: ${ready:-<none>}"
         kindle_home && return 0
-    fi
-    echo 'Could not confirm Kindle Home. If the screen stays black, hold the power button to restart.' >&2
-    return 1
+    done
+    kindle_reboot
 )
+
+# The installed Upstart job ends post-stop with `start lab126_gui`; recover Home there too.
+start() {
+    if [ "$#" = 1 ] && [ "$1" = lab126_gui ]; then
+        restore_kindle_gui
+    else
+        command start "$@"
+    fi
+}
