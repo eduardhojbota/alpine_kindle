@@ -70,7 +70,10 @@ sed 's#^\[\([^]/][^]]*\)\]$#[org/onboard/\1]#; s#^\[/\]$#[org/onboard]#' \
 dconf compile /home/alpine/.config/dconf/user /tmp/onboard-dconf || fail "dconf compile failed"
 rm -rf /tmp/onboard-dconf
 chown -R alpine:alpine /home/alpine/.config
-DOCKING="$(su alpine -c 'XDG_RUNTIME_DIR=/tmp dconf read /org/onboard/window/docking-enabled; XDG_RUNTIME_DIR=/tmp dconf read /org/onboard/window/docking-edge')"
+# Read back as alpine would on the Kindle. The build host's environment leaks through sudo, chroot and su (GitHub's
+# runners set XDG_CONFIG_HOME globally), which would point dconf away from /home/alpine/.config.
+DOCKING="$(su alpine -c 'env -u XDG_CONFIG_HOME -u DCONF_PROFILE XDG_RUNTIME_DIR=/tmp/onboard-dconf-check sh -c "dconf read /org/onboard/window/docking-enabled; dconf read /org/onboard/window/docking-edge"')"
+rm -rf /tmp/onboard-dconf-check
 [ "$(echo $DOCKING)" = "true 'bottom'" ] || fail "Onboard docking settings missing from alpine's dconf database (got: $DOCKING)"
 EOF
 )
