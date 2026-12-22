@@ -85,7 +85,7 @@ The default password of the user "alpine" is "alpine".
 
 In Thunar, open **Home → kindle** to find the Kindle's USB storage, including `documents`. In Alpine's terminal, run `grep ' /home/alpine/kindle ' /proc/mounts` to confirm the bind mount; the folder can exist even when it isn't mounted. The launcher records a successful mount in `/mnt/us/alpine.log`.
 
-**Upgrading an existing KUAL install:** KUAL leaves an existing Upstart job in place. With Alpine stopped, refresh `/etc/upstart/alpine.conf` using the `mntroot` and `cp` commands above. The new job loads `/mnt/us/alpine-mounts.sh`; an old job will not.
+**Upgrading an existing KUAL install:** KUAL leaves an existing Upstart job in place. If that job already loads `/mnt/us/alpine-mounts.sh`, replacing the mount helper does not require refreshing the job or replacing the image. For an older job, stop Alpine and refresh `/etc/upstart/alpine.conf` using the `mntroot` and `cp` commands above. If a failed launch left Alpine mounted, reboot before transferring files over USB mass storage.
 
 The panel has an **Apps** menu, one **Keyboard** toggle for bottom-docked Onboard, and a **Kindle** button that closes Alpine and returns to the reader (or the parent shell when started manually). Save your work before pressing **Kindle**. The battery widget reads the Kindle's Linux power-supply files.
 
