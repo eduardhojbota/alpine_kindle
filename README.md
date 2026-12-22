@@ -89,4 +89,6 @@ In Thunar, open **Home → kindle** to find the Kindle's USB storage, including 
 
 The panel has an **Apps** menu, one **Keyboard** toggle for bottom-docked Onboard, and a **Kindle** button that closes Alpine and returns to the reader (or the parent shell when started manually). Save your work before pressing **Kindle**. The battery widget reads the Kindle's Linux power-supply files.
 
+If **Kindle** leaves a black screen, update both `/mnt/us/alpine-mounts.sh` and `/mnt/us/alpine.conf`, then refresh `/etc/upstart/alpine.conf` as above while Alpine is stopped. The new job logs the stock GUI restart and Home handoff in `/mnt/us/alpine.log`. If Home does not recover, hold the power button to restart the Kindle.
+
 The desktop starts at 2× scaling with the GTK 3 HighContrast theme and Adwaita icons. Onboard starts hidden, uses the Kindle Ink key theme, and opens from the panel without word suggestions or a second tray button.
