@@ -88,3 +88,5 @@ In Thunar, open **Home → kindle** to find the Kindle's USB storage, including 
 **Upgrading an existing KUAL install:** KUAL leaves an existing Upstart job in place. With Alpine stopped, refresh `/etc/upstart/alpine.conf` using the `mntroot` and `cp` commands above. The new job loads `/mnt/us/alpine-mounts.sh`; an old job will not.
 
 The panel has an **Apps** menu, one **Keyboard** toggle for bottom-docked Onboard, and a **Kindle** button that closes Alpine and returns to the reader (or the parent shell when started manually). Save your work before pressing **Kindle**. The battery widget reads the Kindle's Linux power-supply files.
+
+The desktop starts at 2× scaling with the GTK 3 HighContrast theme and Adwaita icons. Onboard starts hidden, uses the Kindle Ink key theme, and opens from the panel without word suggestions or a second tray button.

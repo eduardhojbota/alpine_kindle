@@ -1,5 +1,5 @@
 description = "Xephyr, XFCE and desktop applications"
-requires = ["dotfiles"]
+requires = ["user"]
 packages = [
     "xorg-server-xephyr", "xwininfo", "xdotool", "xinput", "dbus-x11", "dconf",
     "desktop-file-utils", "adwaita-icon-theme", "xfce4", "xfce4-terminal", "thunar",

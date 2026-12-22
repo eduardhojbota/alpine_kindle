@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Kindle touchscreen button mapping
+Exec=xinput --set-button-map "Xephyr virtual mouse" 1 2 0 0 0 0 0 0 0 0
+OnlyShowIn=XFCE;

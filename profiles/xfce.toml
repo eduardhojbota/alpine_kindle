@@ -1,4 +1,4 @@
 features = [
-    "base", "user", "dotfiles", "xfce-desktop", "onboard-keyboard", "kindle-battery",
+    "base", "user", "xfce-desktop", "onboard-keyboard", "kindle-desktop-defaults", "kindle-battery",
     "glib-faccessat-compat", "kindle-storage", "kindle-exit", "quiet-session",
 ]

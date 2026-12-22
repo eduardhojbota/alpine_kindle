@@ -1,2 +1,0 @@
-description = "Fetch the pinned upstream home configuration at build time"
-requires = ["user"]

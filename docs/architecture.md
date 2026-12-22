@@ -12,6 +12,11 @@ checks use disposable ARM containers; verification scripts aren't shipped.
 The launch scripts share mount and teardown code but do not need Python or a
 container engine on the Kindle.
 
-The dotfiles feature fetches a pinned upstream commit at build time rather than
-vendoring it. APK packages follow the selected stable Alpine series; mirrors can
-update package versions between builds.
+`kindle-desktop-defaults` provides the e-ink appearance, pointer mapping, and
+Onboard preferences directly from the repository. The build compiles a dconf
+system defaults database from its keyfile; users can override the defaults.
+The profile starts Onboard once through XFCE autostart. Alpine's Onboard package
+doesn't install a system autostart entry, and its AT-SPI autostart is scoped to
+GNOME and Unity; neither needs an XFCE override.
+APK packages follow the selected stable Alpine series; mirrors can update
+package versions between builds.

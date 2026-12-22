@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<color_scheme name="Kindle Ink" format="2.1">
+  <layer><color element="background" rgb="#D0D0D0" opacity="1.0"/></layer>
+  <key_group>
+    <color element="fill" rgb="#FFFFFF"/>
+    <color element="fill" rgb="#1A1A1A" pressed="true"/>
+    <color element="fill" rgb="#444444" active="true"/>
+    <color element="stroke" rgb="#222222"/>
+    <color element="label" rgb="#101010"/>
+    <color element="label" rgb="#FFFFFF" pressed="true"/>
+    <color element="label" rgb="#FFFFFF" active="true"/>
+    <color element="secondary-label" rgb="#505050"/>
+  </key_group>
+</color_scheme>

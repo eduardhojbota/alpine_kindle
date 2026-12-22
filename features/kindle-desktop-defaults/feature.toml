@@ -1,0 +1,2 @@
+description = "Kindle e-ink appearance, keyboard defaults and session autostart"
+requires = ["onboard-keyboard"]
