@@ -83,6 +83,8 @@ You can do both options over SSH as well.
 
 The default password of the user "alpine" is "alpine".
 
-Both ways of starting Alpine make the Kindle's storage (/mnt/us, the folder you see over USB) available inside Alpine at /home/alpine/kindle, and unmount it again when Alpine exits. The warning above applies to it as well: don't use USB mass storage while Alpine is running.
+In Thunar, open **Home → kindle** to find the Kindle's USB storage, including `documents`. In Alpine's terminal, run `grep ' /home/alpine/kindle ' /proc/mounts` to confirm the bind mount; the folder can exist even when it isn't mounted. The launcher records a successful mount in `/mnt/us/alpine.log`.
 
-The panel shows the battery level using the dotfiles' getBat.sh, and has a keyboard button that shows or hides the on-screen keyboard (Onboard), or starts it again if it was closed. The keyboard is docked to the bottom of the screen.
+**Upgrading an existing KUAL install:** KUAL leaves an existing Upstart job in place. With Alpine stopped, refresh `/etc/upstart/alpine.conf` using the `mntroot` and `cp` commands above. The new job loads `/mnt/us/alpine-mounts.sh`; an old job will not.
+
+The panel has an **Apps** menu, one **Keyboard** toggle for bottom-docked Onboard, and a **Kindle** button that closes Alpine and returns to the reader (or the parent shell when started manually). Save your work before pressing **Kindle**. The battery widget reads the Kindle's Linux power-supply files.

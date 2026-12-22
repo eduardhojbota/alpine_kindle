@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Page Up
+Exec=xdotool key Page_Up
+Icon=go-up
+Terminal=false

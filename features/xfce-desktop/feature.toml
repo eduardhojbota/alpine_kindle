@@ -3,5 +3,5 @@ requires = ["dotfiles"]
 packages = [
     "xorg-server-xephyr", "xwininfo", "xdotool", "xinput", "dbus-x11", "dconf",
     "desktop-file-utils", "adwaita-icon-theme", "xfce4", "xfce4-terminal", "thunar",
-    "font-dejavu", "font-noto", "ttf-liberation", "firefox-esr",
+    "font-dejavu", "font-noto", "ttf-liberation", "firefox-esr", "python3",
 ]

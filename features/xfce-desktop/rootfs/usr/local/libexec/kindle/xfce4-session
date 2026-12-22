@@ -1,0 +1,6 @@
+#!/bin/sh
+export KINDLE_XFCE_PID=$$
+if [ -r /usr/local/lib/kindle-faccessat.so ]; then
+    export LD_PRELOAD=/usr/local/lib/kindle-faccessat.so
+fi
+exec /usr/bin/xfce4-session "$@"

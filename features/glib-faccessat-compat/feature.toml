@@ -1,0 +1,3 @@
+description = "Preserve GLib no-follow existence checks on older Kindle kernels"
+requires = ["xfce-desktop"]
+build_packages = ["build-base"]

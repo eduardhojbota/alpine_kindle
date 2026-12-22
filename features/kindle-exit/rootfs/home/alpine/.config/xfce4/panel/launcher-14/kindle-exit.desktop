@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Kindle
+Comment=Close Alpine and return to Kindle
+Exec=/usr/local/bin/kindle-exit
+Icon=system-log-out-symbolic
+Terminal=false

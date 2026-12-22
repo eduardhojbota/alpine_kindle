@@ -1,3 +1,19 @@
 #!/bin/sh
-level=$(timeout 5 /home/alpine/.local/bin/getBat.sh 2>/dev/null | head -n 1)
-echo "${level:-N/A}"
+power=${1:-/sys}
+for supply in "$power"/class/power_supply/*; do
+    [ -r "$supply/type" ] && [ "$(cat "$supply/type")" = Battery ] || continue
+    if [ -r "$supply/capacity" ] && read -r level < "$supply/capacity"; then
+        case "$level" in
+            100|[0-9]|[1-9][0-9]) printf '%s%%\n' "$level"; exit 0 ;;
+        esac
+    fi
+done
+for capacity in "$power"/devices/system/*battery/*/battery_capacity; do
+    if [ ! -r "$capacity" ] || ! read -r level < "$capacity"; then
+        continue
+    fi
+    case "$level" in
+        100|[0-9]|[1-9][0-9]) printf '%s%%\n' "$level"; exit 0 ;;
+    esac
+done
+echo N/A

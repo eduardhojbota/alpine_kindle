@@ -1,0 +1,2 @@
+description = "A visible mount point in the Alpine user's home"
+requires = ["user"]

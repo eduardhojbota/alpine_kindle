@@ -1,0 +1,2 @@
+description = "Return to the Kindle from the XFCE panel"
+requires = ["xfce-desktop"]

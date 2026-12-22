@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Page Down
+Exec=xdotool key Page_Down
+Icon=go-down
+Terminal=false

@@ -15,10 +15,13 @@ mount_alpine() {
         mount -o bind /proc "$alpine_root/proc" &&
         mount -o bind /sys "$alpine_root/sys" &&
         mount -o bind /var/run/dbus "$alpine_root/run/dbus" &&
+        [ -d /mnt/us ] &&
         mkdir -p "$alpine_storage" &&
         mount -o bind /mnt/us "$alpine_storage" &&
+        mount_source "$alpine_storage" >/dev/null &&
         cp /etc/hosts "$alpine_root/etc/hosts" &&
-        chmod a+w /dev/shm
+        chmod a+w /dev/shm &&
+        echo "Kindle storage mounted at /home/alpine/kindle"
 }
 
 signal_alpine() {

@@ -1,0 +1,3 @@
+description = "Run XFCE without services supplied by the Kindle UI"
+requires = ["xfce-desktop"]
+packages = ["xrdb"]
