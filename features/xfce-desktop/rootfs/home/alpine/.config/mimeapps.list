@@ -1,0 +1,5 @@
+[Default Applications]
+text/html=badwolf.desktop;
+application/xhtml+xml=badwolf.desktop;
+x-scheme-handler/http=badwolf.desktop;
+x-scheme-handler/https=badwolf.desktop;

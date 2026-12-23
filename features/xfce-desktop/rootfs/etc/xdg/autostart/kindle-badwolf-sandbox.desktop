@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Badwolf sandbox check
+Comment=Label Badwolf in the Apps menu when WebKit's sandbox is unavailable
+Exec=/usr/local/libexec/kindle/badwolf-sandbox
+NoDisplay=true

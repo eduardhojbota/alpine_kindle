@@ -1,0 +1,17 @@
+#!/bin/sh
+# Succeed when bubblewrap can create WebKitGTK's sandbox namespaces.
+# Otherwise log the fallback and label the user's Badwolf menu entry.
+menu=${XDG_DATA_HOME:-$HOME/.local/share}/applications/badwolf.desktop
+log=${XDG_CACHE_HOME:-$HOME/.cache}/badwolf-sandbox.log
+if bwrap --unshare-all --die-with-parent --ro-bind / / --proc /proc --dev /dev /bin/true 2>/dev/null; then
+    rm -f "$menu"
+    exit 0
+fi
+mkdir -p "${menu%/*}" "${log%/*}"
+sed -e 's/^Name=Badwolf$/Name=Badwolf (no sandbox)/' \
+    -e 's/^Comment=.*/Comment=Web browser running without the WebKit sandbox because bubblewrap is unavailable/' \
+    /usr/local/share/applications/badwolf.desktop > "$menu"
+message="$(date '+%Y-%m-%d %H:%M:%S') bubblewrap cannot create namespaces; Badwolf runs with WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1"
+printf '%s\n' "$message" >> "$log"
+printf 'badwolf: %s\n' "$message" >&2
+exit 1

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Badwolf
+Icon=badwolf
+Type=X-XFCE-Helper
+X-XFCE-Category=WebBrowser
+X-XFCE-Binaries=/usr/local/bin/badwolf;badwolf;
+X-XFCE-Commands=%B;
+X-XFCE-CommandsWithParameter=%B "%s";

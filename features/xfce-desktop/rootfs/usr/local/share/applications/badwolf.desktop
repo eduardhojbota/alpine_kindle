@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.1
+Type=Application
+Name=Badwolf
+GenericName=Web Browser
+Comment=A minimalist and privacy-oriented web browser
+Icon=badwolf
+Exec=/usr/local/bin/badwolf %U
+Categories=Network;WebBrowser;
+Keywords=Internet;WWW;Browser;Web;WebKit;WebKitGTK;
+MimeType=text/html;text/xml;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;

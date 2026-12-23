@@ -89,6 +89,8 @@ In Thunar, open **Home → kindle** to find the Kindle's USB storage, including 
 
 The panel has an **Apps** menu, one **Keyboard** toggle for bottom-docked Onboard, and a **Kindle** button that closes Alpine and returns to the reader (or the parent shell when started manually). Save your work before pressing **Kindle**. The battery widget reads the Kindle's Linux power-supply files.
 
+**Badwolf** replaces Firefox ESR as the default web browser and is available from the **Apps** menu. WebKitGTK sandboxes web content with bubblewrap, which needs kernel user namespaces that older Kindle kernels may lack. The `badwolf` launcher tries the sandbox first; only if bubblewrap cannot create its namespaces does it start Badwolf with `WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1`, log that in `~/.cache/badwolf-sandbox.log`, and rename the menu entry to **Badwolf (no sandbox)**. A session-start check applies the same label. Without the sandbox, a compromised web page can reach everything the `alpine` user can, including the Kindle storage under **Home → kindle**, so prefer sites you trust.
+
 After **Kindle**, `alpine-mounts.sh` restarts the stock GUI and asks the Kindle app manager for Home, logging each step in `/mnt/us/alpine.log`. If Home is not confirmed, it restarts the stock GUI once more; if that also fails, it reboots the Kindle so the reader comes back. To get this on a device whose `/etc/upstart/alpine.conf` already loads `/mnt/us/alpine-mounts.sh`, replace only `/mnt/us/alpine-mounts.sh`.
 
 The desktop starts at 2× scaling with the GTK 3 HighContrast theme and Adwaita icons. Onboard starts hidden, uses the Kindle Ink key theme, and opens from the panel without word suggestions or a second tray button.

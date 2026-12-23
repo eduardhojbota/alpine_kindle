@@ -1,0 +1,6 @@
+#!/bin/sh
+# Keep WebKitGTK's bubblewrap sandbox unless this kernel cannot create it.
+if ! /usr/local/libexec/kindle/badwolf-sandbox; then
+    export WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1
+fi
+exec /usr/bin/badwolf "$@"
