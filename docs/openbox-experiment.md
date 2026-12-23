@@ -16,14 +16,16 @@ manager (PCManFM), an Apps menu, and `apk` for installing more software.
 | xfwm4, xfce4-panel, xfdesktop, xfsettingsd, xfce4-session, xfconfd | Openbox + tint2 | Far less startup work and resident memory |
 | Thunar + tumbler (thumbnails) | PCManFM, list view, no thumbnails | Opening files no longer starts a thumbnailer |
 | xfce4-terminal (VTE) | xterm | Smaller and quicker to start |
-| Onboard, started at login | svkbd, started only when **Keys** is tapped | ~5 MiB instead of ~80 MiB; no cost while hidden |
+| Onboard, started at login | svkbd, started only when **Keys** is tapped | a few MiB instead of ~55 MiB; no cost while hidden |
 | Noto and Liberation fonts | DejaVu | One font family |
 | fixed 3 s wait for Xephyr | readiness check | Starts as soon as Xephyr accepts clients |
 
-A desktop simulation measured about 80–90% less startup CPU work, 73% less idle
-desktop memory and an 87 MiB smaller ARMv7 install. These are simulation
-results, not Kindle measurements; the on-device comparison below decides
-whether the experiment is faster.
+A desktop simulation on an x86 PC (six runs of each image) measured about 88%
+less startup CPU work, 93% less CPU to open the file manager, 76% less idle
+desktop memory (283 → 69 MiB) and 43% less memory with Badwolf and the file
+manager open (505 → 289 MiB). The ARMv7 packages install in 418 MiB instead
+of 581 MiB. These are simulation results, not Kindle measurements; the
+on-device comparison below decides whether the experiment is faster.
 
 ## Using it
 
