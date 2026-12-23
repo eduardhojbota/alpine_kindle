@@ -1,0 +1,36 @@
+#!/bin/sh
+# Toggle a bottom-docked svkbd. It runs only while visible: svkbd wakes about
+# 20 times a second when shown, and starts in well under a second.
+set -eu
+keyboard=svkbd-mobile-intl
+if pids=$(pgrep -u "$(id -u)" -x "$keyboard"); then
+    # shellcheck disable=SC2086
+    kill $pids
+    exit 0
+fi
+size=$(xwininfo -root | awk '/geometry/ {print $2; exit}')
+width=${size%%x*}
+height=${size#*x}
+height=${height%%[+-]*}
+case "$width$height" in
+    ''|*[!0-9]*) echo 'Cannot determine the screen size.' >&2; exit 1 ;;
+esac
+rows=$((height * 30 / 100))
+[ "$rows" -ge 360 ] || rows=360
+"$keyboard" -d -O -g "${width}x${rows}+0+$((height - rows))" &
+pid=$!
+# svkbd sets no strut; reserve the bottom edge so maximized windows shrink
+# above the keyboard instead of hiding their input under it.
+tries=0
+until window=$(xdotool search --onlyvisible --class '^svkbd' 2>/dev/null | head -n 1) && [ -n "$window" ]; do
+    tries=$((tries + 1))
+    if [ "$tries" -gt 100 ] || ! kill -0 "$pid" 2>/dev/null; then
+        wait "$pid"
+        exit
+    fi
+    sleep 0.05
+done
+xprop -id "$window" -f _NET_WM_STRUT_PARTIAL 32c \
+    -set _NET_WM_STRUT_PARTIAL "0, 0, 0, $rows, 0, 0, 0, 0, 0, 0, 0, $((width - 1))"
+xprop -id "$window" -f _NET_WM_STRUT 32c -set _NET_WM_STRUT "0, 0, 0, $rows"
+wait "$pid"

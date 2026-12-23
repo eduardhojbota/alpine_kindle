@@ -1,0 +1,2 @@
+description = "Opt-in memory and CPU snapshots for comparing desktop builds"
+requires = ["kindle-storage"]

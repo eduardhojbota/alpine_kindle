@@ -1,0 +1,7 @@
+#!/bin/sh
+# Runs once Openbox manages the display, so tint2 can dock without waiting.
+xinput --set-button-map "Xephyr virtual mouse" 1 2 0 0 0 0 0 0 0 0 2>/dev/null || :
+tint2 &
+if [ -x /usr/local/bin/kindle-perf-log ]; then
+    /usr/local/bin/kindle-perf-log --session &
+fi

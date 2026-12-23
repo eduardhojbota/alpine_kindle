@@ -1,0 +1,3 @@
+description = "Badwolf web browser with a WebKit sandbox probe and default-browser wiring"
+requires = ["user"]
+packages = ["badwolf", "desktop-file-utils"]

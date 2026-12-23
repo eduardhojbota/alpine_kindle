@@ -1,0 +1,13 @@
+#!/bin/sh
+cat <<'HELP'
+Install more software from Alpine's package repositories:
+
+  apk search NAME          find packages
+  sudo apk add NAME        install (password: alpine unless changed)
+  sudo apk del NAME        remove
+  sudo apk upgrade         update installed packages
+
+New graphical apps appear in the Apps menu the next time it opens.
+
+HELP
+exec "${SHELL:-/bin/sh}" -l

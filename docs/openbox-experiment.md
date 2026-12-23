@@ -1,0 +1,117 @@
+# Openbox experiment
+
+`profiles/openbox.toml` builds an experimental image that replaces XFCE with a
+lighter desktop for slow e-ink devices such as the Kindle Oasis 3. It keeps the
+same Kindle integration: KUAL/Upstart launch, Xephyr, Kindle storage at
+`~/kindle`, the battery reading, the GLib `faccessat` shim and the return to
+Kindle Home.
+
+It is not a kiosk: it has a terminal (xterm), a browser (Badwolf), a file
+manager (PCManFM), an Apps menu, and `apk` for installing more software.
+
+## What changes from the XFCE image
+
+| XFCE image | Openbox image | Why |
+|---|---|---|
+| xfwm4, xfce4-panel, xfdesktop, xfsettingsd, xfce4-session, xfconfd | Openbox + tint2 | Far less startup work and resident memory |
+| Thunar + tumbler (thumbnails) | PCManFM, list view, no thumbnails | Opening files no longer starts a thumbnailer |
+| xfce4-terminal (VTE) | xterm | Smaller and quicker to start |
+| Onboard, started at login | svkbd, started only when **Keys** is tapped | ~5 MiB instead of ~80 MiB; no cost while hidden |
+| Noto and Liberation fonts | DejaVu | One font family |
+| fixed 3 s wait for Xephyr | readiness check | Starts as soon as Xephyr accepts clients |
+
+A desktop simulation measured about 80–90% less startup CPU work, 73% less idle
+desktop memory and an 87 MiB smaller ARMv7 install. These are simulation
+results, not Kindle measurements; the on-device comparison below decides
+whether the experiment is faster.
+
+## Using it
+
+The panel along the top has large labeled buttons:
+
+| Button | Action |
+|---|---|
+| **Web** | Badwolf. Shows **Web (unsafe)** when WebKit's sandbox is unavailable (see the README's Badwolf notes) |
+| **Term** | xterm |
+| **Files** | PCManFM in your home folder; **Kindle** in the side pane is the Kindle's storage |
+| **Apps** | Every installed application, plus **Install apps (apk)** |
+| task list | Tap a window's name to switch to it |
+| **Keys** | Show or hide the on-screen keyboard |
+| **Close** | Close the active window |
+| **Kindle** | Leave Alpine and return to the Kindle (save your work first) |
+
+Apps open maximized without title bars to save space and redraws. Tapping the
+empty desktop also opens the Apps menu. New graphical apps installed with
+`sudo apk add NAME` appear in **Apps** the next time it opens.
+
+## Get the image
+
+Builds come from the **Openbox experiment** workflow, which runs only for the
+`optimized-kindle-desktop-experiment` branch. It uploads a workflow artifact;
+it never creates a tag or a GitHub Release, so master's releases are unchanged.
+
+1. Open the latest successful **Openbox experiment** run under the repository's
+   **Actions** tab and download the `alpine-openbox-<commit>` artifact
+   (signed-in GitHub account required).
+2. Unzip the artifact. It holds `alpine-openbox-<commit>.zip`, its `.sha256`
+   file and `footprint.txt`. Check the archive:
+
+   ```sh
+   sha256sum -c alpine-openbox-<commit>.zip.sha256
+   ```
+
+## Install on the Kindle
+
+The archive has the usual `alpine.ext3`, `alpine.sh`, `alpine-mounts.sh` and
+`alpine.conf`. The launch scripts are the same as on master, so an existing
+`/etc/upstart/alpine.conf` does not need refreshing.
+
+1. Exit Alpine with **Kindle**, then confirm nothing is still mounted from
+   KTerm or SSH: `grep /tmp/alpine /proc/mounts` must print nothing.
+   **Never enable USB mass storage while Alpine is mounted.**
+2. Back up the current image. Either copy `/mnt/us/alpine.ext3` to a computer
+   over USB, or, if there is room for a second 2 GB file, keep it on the
+   Kindle: `mv /mnt/us/alpine.ext3 /mnt/us/alpine-xfce.ext3`.
+3. Copy `alpine-openbox-<commit>.zip` to `/mnt/us` and unpack it there:
+   `cd /mnt/us && unzip -o alpine-openbox-<commit>.zip`.
+4. Start Alpine from KUAL as before.
+
+## Roll back
+
+1. Exit with **Kindle** and check `grep /tmp/alpine /proc/mounts` is empty.
+   If Alpine cannot exit, reboot the Kindle and check the mounts again before
+   touching any files.
+2. Restore the backup: `mv /mnt/us/alpine-xfce.ext3 /mnt/us/alpine.ext3` (or
+   copy it back from the computer).
+3. Start Alpine from KUAL.
+
+Nothing outside `/mnt/us` changes, so firmware and stock partitions are untouched.
+
+## Compare the two images
+
+The experiment passes only if, on the same Kindle, it is **at least 20% faster
+from tapping Alpine in KUAL to a responsive panel** (cold start after a reboot)
+and **at least 15% faster at opening the file manager while Badwolf is open**,
+without making page display, app switching or the keyboard slower. Lower memory
+use alone does not count as faster.
+
+- Keep Wi-Fi, frontlight, orientation and the test page the same, and run each
+  scenario at least five times per image.
+- Time visible events with a phone camera (KUAL tap → first panel tap works;
+  **Files** tap → folder drawn). Report medians.
+- Optional logging in the Openbox image: run
+  `mkdir -p ~/.config/kindle && touch ~/.config/kindle/perf-log` once. Each
+  start then appends snapshots (`startgui`, `panel-visible`, `idle`) to
+  `~/kindle/alpine-perf.log`, also visible as `alpine-perf.log` on the Kindle's
+  USB storage. Record more at any time with `kindle-perf-log LABEL` (for
+  example with Badwolf and Files open). Snapshots hold memory and CPU counters
+  and process names only. Remove the file to stop logging.
+- For the XFCE baseline, record the same fields from KTerm or SSH while XFCE is
+  in the matching state:
+
+  ```sh
+  cat /proc/uptime; head -n 8 /proc/meminfo; cat /proc/loadavg; head -n 1 /proc/stat
+  ```
+
+The image has no swap or zram. Try those only if the logs show memory
+pressure, and never put swap on the Kindle's vfat storage.

@@ -1,3 +1,2 @@
-description = "Generic Monitor battery indicator"
-requires = ["onboard-keyboard"]
-packages = ["xfce4-genmon-plugin"]
+description = "Battery percentage helper for Kindle power-supply files"
+requires = ["base"]

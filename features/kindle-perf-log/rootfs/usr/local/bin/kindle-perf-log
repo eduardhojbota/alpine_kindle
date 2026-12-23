@@ -1,0 +1,65 @@
+#!/bin/sh
+# Opt-in snapshots of memory and CPU use for comparing desktop builds.
+#   kindle-perf-log LABEL          record one snapshot now
+#   kindle-perf-log --auto LABEL   record only when logging is enabled
+#   kindle-perf-log --session      when enabled, record panel-visible and idle
+# Enable the automatic snapshots with: touch ~/.config/kindle/perf-log
+# Snapshots are appended to ~/kindle/alpine-perf.log (Kindle USB storage);
+# they hold process names and counters only, no command lines or URLs.
+set -eu
+flag=/home/alpine/.config/kindle/perf-log
+log=${KINDLE_PERF_LOG:-/home/alpine/kindle/alpine-perf.log}
+max_bytes=1048576
+
+snapshot() {
+    [ -d "${log%/*}" ] || { echo "kindle-perf-log: ${log%/*} is missing" >&2; return 1; }
+    if [ -f "$log" ] && [ "$(wc -c < "$log")" -gt "$max_bytes" ]; then
+        mv -f "$log" "$log.old"
+    fi
+    read -r uptime _ < /proc/uptime
+    {
+        printf '== %s desktop=%s uptime=%s\n' "$1" "$(cat /etc/kindle-desktop 2>/dev/null || echo unknown)" "$uptime"
+        awk '
+            /^(MemTotal|MemFree|MemAvailable|Buffers|Cached|SwapTotal|SwapFree):/ {
+                sub(/:$/, "", $1); value[$1] = $2; printf "%s %s kB\n", $1, $2
+            }
+            END {
+                # Older kernels lack MemAvailable; label the rough substitute.
+                if (!("MemAvailable" in value))
+                    printf "MemAvailableEstimate %d kB (MemFree+Buffers+Cached)\n", value["MemFree"] + value["Buffers"] + value["Cached"]
+            }' /proc/meminfo
+        printf 'loadavg %s\n' "$(cat /proc/loadavg)"
+        head -n 1 /proc/stat
+        for status in /proc/[0-9]*/status; do
+            awk -v dir="${status%/status}" '
+                /^Name:/ { name = $2 }
+                /^VmRSS:/ { rss = $2 }
+                END { if (rss) print rss, dir, name }' "$status" 2>/dev/null || :
+        done | sort -rn | head -n 15 | while read -r rss dir name; do
+            pss=$(awk '/^Pss:/ { print $2; exit }' "$dir/smaps_rollup" 2>/dev/null || :)
+            printf 'proc %s pid=%s rss_kB=%s pss_kB=%s\n' "$name" "${dir#/proc/}" "$rss" "${pss:-n/a}"
+        done
+    } >> "$log"
+}
+
+case "${1:-}" in
+    --auto)
+        [ -e "$flag" ] || exit 0
+        snapshot "${2:?label required}" ;;
+    --session)
+        [ -e "$flag" ] || exit 0
+        tries=0
+        until xdotool search --onlyvisible --class '^tint2$' >/dev/null 2>&1; do
+            tries=$((tries + 1))
+            [ "$tries" -le 600 ] || { snapshot panel-timeout; exit 1; }
+            sleep 0.1
+        done
+        snapshot panel-visible
+        sleep 30
+        snapshot idle ;;
+    ''|-*)
+        echo 'usage: kindle-perf-log LABEL | --auto LABEL | --session' >&2
+        exit 2 ;;
+    *)
+        snapshot "$1" ;;
+esac

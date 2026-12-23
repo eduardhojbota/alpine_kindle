@@ -1,0 +1,48 @@
+! Session X resources for the Openbox profile, loaded with xrdb -nocpp.
+! Grayscale e-ink: no subpixel rendering.
+Xft.antialias: 1
+Xft.rgba: none
+Xft.hinting: 1
+Xft.hintstyle: hintslight
+
+XTerm*faceName: DejaVu Sans Mono
+XTerm*faceSize: 20
+XTerm*background: white
+XTerm*foreground: black
+XTerm*cursorColor: black
+XTerm*cursorBlink: false
+XTerm*scrollBar: true
+XTerm*rightScrollBar: true
+XTerm*scrollbar.width: 48
+XTerm*scrollbar.background: white
+XTerm*scrollbar.foreground: black
+XTerm*scrollTtyOutput: false
+XTerm*scrollKey: true
+XTerm*saveLines: 2000
+XTerm*termName: xterm-256color
+XTerm*selectToClipboard: true
+XTerm*visualBell: false
+XTerm*internalBorder: 8
+
+svkbd.font: DejaVu Sans:bold:size=20
+svkbd.windowbackground: #000000
+svkbd.background: #ffffff
+svkbd.foreground: #000000
+svkbd.shiftbackground: #ffffff
+svkbd.shiftforeground: #000000
+svkbd.ABCbackground: #ffffff
+svkbd.ABCforeground: #000000
+svkbd.ABCshiftbackground: #ffffff
+svkbd.ABCshiftforeground: #000000
+svkbd.pressbackground: #000000
+svkbd.pressforeground: #ffffff
+svkbd.pressshiftbackground: #000000
+svkbd.pressshiftforeground: #ffffff
+svkbd.highlightbackground: #000000
+svkbd.highlightforeground: #ffffff
+svkbd.highlightshiftbackground: #000000
+svkbd.highlightshiftforeground: #ffffff
+svkbd.overlaybackground: #ffffff
+svkbd.overlayforeground: #000000
+svkbd.overlayshiftbackground: #ffffff
+svkbd.overlayshiftforeground: #000000

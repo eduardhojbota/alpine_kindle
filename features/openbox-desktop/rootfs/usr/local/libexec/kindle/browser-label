@@ -1,0 +1,7 @@
+#!/bin/sh
+# Panel label for the browser: show when WebKit runs without its sandbox.
+if /usr/local/libexec/kindle/badwolf-sandbox 2>/dev/null; then
+    echo Web
+else
+    echo 'Web (unsafe)'
+fi

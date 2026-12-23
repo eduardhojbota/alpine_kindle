@@ -1,7 +1,11 @@
 # Build architecture
 
 `alpine-kindle.toml` selects the Alpine series, ARM platform and ext3 size.
-`profiles/xfce.toml` selects features. `tools.akb` resolves feature dependencies,
+`profiles/xfce.toml` (the default) or `profiles/openbox.toml` (the experimental
+lightweight desktop, see `docs/openbox-experiment.md`) selects features.
+Shared pieces such as `badwolf-browser`, `kindle-battery` and
+`glib-faccessat-compat` are separate features both desktops use.
+`tools.akb` resolves feature dependencies,
 renders a container context, and installs the union of runtime packages. A
 separate builder stage produces compiled helpers when requested.
 

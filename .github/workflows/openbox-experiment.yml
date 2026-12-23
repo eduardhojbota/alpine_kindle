@@ -1,0 +1,84 @@
+name: Openbox experiment
+
+# Builds the experimental Openbox image only for this branch. It publishes a
+# workflow artifact, never a tag or GitHub Release, so master's releases from
+# CI.yml are unaffected.
+on:
+  push:
+    branches: [ "optimized-kindle-desktop-experiment" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m tools.akb lint
+      - run: python3 -m unittest discover -s tests
+
+  build:
+    needs: lint
+    runs-on: ubuntu-latest
+    env:
+      PROFILE: openbox
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-user-binfmt libarchive-tools
+          grep -q '^enabled' /proc/sys/fs/binfmt_misc/qemu-arm
+
+      - name: Build and verify image
+        run: |
+          python3 -m tools.akb build "$PROFILE"
+          python3 -m tools.akb verify "$PROFILE"
+
+      - name: Check package installs
+        run: |
+          docker run --rm --platform linux/arm/v7 "alpine-kindle:$PROFILE" \
+            sh -euc 'apk update && apk add --simulate htop'
+
+      - name: Record footprint
+        run: |
+          short=$(git rev-parse --short=12 HEAD)
+          echo "SHORT_SHA=$short" >> "$GITHUB_ENV"
+          packages=$(docker run --rm --platform linux/arm/v7 "alpine-kindle:$PROFILE" apk info | wc -l)
+          rootfs_kib=$(docker run --rm --platform linux/arm/v7 "alpine-kindle:$PROFILE" du -skx / | cut -f1)
+          block=$(dumpe2fs -h alpine.ext3 2>/dev/null | awk -F: '/^Block size/ {gsub(/ /, "", $2); print $2}')
+          blocks=$(dumpe2fs -h alpine.ext3 2>/dev/null | awk -F: '/^Block count/ {gsub(/ /, "", $2); print $2}')
+          free=$(dumpe2fs -h alpine.ext3 2>/dev/null | awk -F: '/^Free blocks/ {gsub(/ /, "", $2); print $2}')
+          image_mib=$((block * blocks / 1048576))
+          free_mib=$((block * free / 1048576))
+          {
+            echo "revision: $(git rev-parse HEAD)"
+            echo "profile: $PROFILE"
+            echo "packages: $packages"
+            echo "rootfs_mib: $((rootfs_kib / 1024))"
+            echo "ext3_size_mib: $image_mib"
+            echo "ext3_free_mib: $free_mib"
+          } | tee footprint.txt
+          { echo '### Openbox image footprint'; echo '```'; cat footprint.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          # Leave room to install packages on the Kindle.
+          test "$free_mib" -ge 512
+
+      - name: Package
+        run: |
+          python3 -m tools.akb package --output "alpine-openbox-$SHORT_SHA.zip"
+          sha256sum "alpine-openbox-$SHORT_SHA.zip" > "alpine-openbox-$SHORT_SHA.zip.sha256"
+          ls -l alpine-openbox-*.zip
+          echo "zip_mib: $(( $(stat -c %s "alpine-openbox-$SHORT_SHA.zip") / 1048576 ))" | tee -a footprint.txt
+
+      - name: Upload image artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: alpine-openbox-${{ env.SHORT_SHA }}
+          path: |
+            alpine-openbox-${{ env.SHORT_SHA }}.zip
+            alpine-openbox-${{ env.SHORT_SHA }}.zip.sha256
+            footprint.txt
+          retention-days: 30

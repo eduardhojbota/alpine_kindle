@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+case "${KINDLE_OPENBOX_PID:-}" in
+    ''|*[!0-9]*)
+        echo "No managed Kindle desktop session to exit." >&2
+        exit 1 ;;
+esac
+if [ "$KINDLE_OPENBOX_PID" -le 1 ] ||
+    [ "$(cat "/proc/$KINDLE_OPENBOX_PID/comm" 2>/dev/null)" != openbox ]; then
+    echo "The managed Kindle desktop session is no longer running." >&2
+    exit 1
+fi
+kill -TERM "$KINDLE_OPENBOX_PID"

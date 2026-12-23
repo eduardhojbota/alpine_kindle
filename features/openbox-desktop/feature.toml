@@ -1,0 +1,6 @@
+description = "Openbox, tint2, xterm and PCManFM in Xephyr, tuned for touch and e-ink"
+requires = ["user", "badwolf-browser", "svkbd-keyboard", "kindle-battery", "kindle-storage", "glib-faccessat-compat"]
+packages = [
+    "xorg-server-xephyr", "xwininfo", "xdotool", "xinput", "xrdb", "dbus",
+    "openbox", "tint2", "xterm", "pcmanfm", "adwaita-icon-theme", "font-dejavu",
+]
