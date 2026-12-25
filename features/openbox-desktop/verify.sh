@@ -8,6 +8,8 @@ for program in /usr/bin/Xephyr /usr/bin/openbox /usr/bin/tint2 /usr/bin/xterm /u
     test -x "$program"
 done
 test -r /usr/share/themes/KindleInk/openbox-3/themerc
+test -r /usr/local/lib/kindle-openbox-icons.so
+grep -q 'kindle-openbox-icons.so' /usr/local/libexec/kindle/openbox-session
 test "$(cat /etc/kindle-desktop)" = openbox
 for config in openbox/rc.xml openbox/menu.xml tint2/tint2rc gtk-3.0/settings.ini libfm/libfm.conf \
     pcmanfm/default/pcmanfm.conf; do

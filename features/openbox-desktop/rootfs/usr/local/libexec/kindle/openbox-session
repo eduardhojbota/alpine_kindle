@@ -8,4 +8,5 @@ export XDG_CURRENT_DESKTOP=Openbox
 export GDK_SCALE=2 GTK_OVERLAY_SCROLLING=0 NO_AT_BRIDGE=1
 export BROWSER=/usr/local/bin/badwolf TERMINAL=xterm
 xrdb -nocpp -merge /usr/local/share/kindle/Xresources
-exec openbox --startup /usr/local/libexec/kindle/openbox-startup
+exec env LD_PRELOAD="${LD_PRELOAD:+$LD_PRELOAD:}/usr/local/lib/kindle-openbox-icons.so" \
+    openbox --startup /usr/local/libexec/kindle/openbox-startup
