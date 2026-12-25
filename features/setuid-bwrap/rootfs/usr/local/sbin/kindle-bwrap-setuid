@@ -1,0 +1,52 @@
+#!/bin/sh
+# Switch /usr/bin/bwrap, the path WebKitGTK runs, between Alpine's bubblewrap
+# and the setuid-capable 0.11.2 build. Setuid mode needs no unprivileged user
+# namespaces; only members of the bwrap group (alpine) can run it.
+#   on      install the setuid build (the default in this image)
+#   off     restore Alpine's bubblewrap
+#   apply   re-install the setuid build after apk replaced it, if on
+#   status  print on or off
+set -eu
+bwrap=/usr/bin/bwrap
+setuid=/usr/local/libexec/kindle/bwrap-setuid
+saved=/usr/local/libexec/kindle/bwrap-apk
+state=/etc/kindle/bwrap-setuid
+
+installed() {
+    [ -u "$bwrap" ] && cmp -s "$setuid" "$bwrap"
+}
+
+install_setuid() {
+    # Keep Alpine's binary, including one a later apk upgrade installed.
+    if [ -f "$bwrap" ] && ! cmp -s "$setuid" "$bwrap"; then
+        cp -p "$bwrap" "$saved.new" && mv "$saved.new" "$saved"
+    fi
+    installed && return 0
+    cp "$setuid" "$bwrap.kindle-new"
+    chown root:bwrap "$bwrap.kindle-new"
+    chmod 4750 "$bwrap.kindle-new"
+    mv "$bwrap.kindle-new" "$bwrap"
+}
+
+case "${1:-status}" in
+    on)
+        install_setuid
+        mkdir -p "${state%/*}"
+        echo on > "$state" ;;
+    off)
+        mkdir -p "${state%/*}"
+        echo off > "$state"
+        if [ -f "$saved" ] && cmp -s "$setuid" "$bwrap"; then
+            cp "$saved" "$bwrap.kindle-new"
+            chown root:root "$bwrap.kindle-new"
+            chmod 0755 "$bwrap.kindle-new"
+            mv "$bwrap.kindle-new" "$bwrap"
+        fi ;;
+    apply)
+        [ "$(cat "$state" 2>/dev/null)" != on ] || install_setuid ;;
+    status)
+        if installed; then echo on; else echo off; fi ;;
+    *)
+        echo "usage: ${0##*/} on|off|apply|status" >&2
+        exit 2 ;;
+esac

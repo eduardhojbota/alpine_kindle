@@ -204,6 +204,10 @@ sandbox_checks "$root"
 
 class SandboxCheckTests(unittest.TestCase):
     def run_checks(self, root, mount_options="noatime", bwrap_ok=False):
+        bwrap = root / "usr/bin/bwrap"
+        bwrap.write_text("#!/bin/sh\n[ \"$1\" != --version ] || { echo 'bubblewrap 0.11.2'; exit 0; }\n"
+                         + ("exit 0\n" if bwrap_ok else "echo 'bwrap: Creating new namespace failed'\nexit 1\n"))
+        bwrap.chmod(0o755)
         script = root / "usr/local/libexec/kindle/badwolf-sandbox"
         script.write_text("#!/bin/sh\n" + ("echo 'unprivileged bubblewrap'\n" if bwrap_ok
                           else "echo 'bwrap: Creating new namespace failed'\nexit 1\n"))
@@ -214,7 +218,7 @@ class SandboxCheckTests(unittest.TestCase):
             capture_output=True, text=True, timeout=10,
         )
 
-    def make_root(self, temp, probe=True):
+    def make_root(self, temp, probe=True, setuid=True):
         root = Path(temp)
         for name in ("usr/local/libexec/kindle", "usr/bin", "etc"):
             (root / name).mkdir(parents=True)
@@ -223,9 +227,11 @@ class SandboxCheckTests(unittest.TestCase):
             tool = root / "usr/local/libexec/kindle/kindle-ns-probe"
             tool.write_text('#!/bin/sh\necho "uid=${1:-0} gid=${2:-0} user=Operation not permitted"\n')
             tool.chmod(0o755)
-        bwrap = root / "usr/bin/bwrap"
-        bwrap.write_text("#!/bin/sh\necho 'bubblewrap 0.13.1'\n")
-        bwrap.chmod(0o755)
+        if setuid:
+            (root / "usr/local/sbin").mkdir(parents=True)
+            toggle = root / "usr/local/sbin/kindle-bwrap-setuid"
+            toggle.write_text("#!/bin/sh\necho on\n")
+            toggle.chmod(0o755)
         return root
 
     def test_logs_each_check_on_one_line(self):
@@ -242,7 +248,9 @@ class SandboxCheckTests(unittest.TestCase):
             self.assertIn("Kindle side, alpine's uid: uid=1234 gid=1235", out)
             self.assertIn("chroot, alpine's uid: uid=1234 gid=1235", out)
             self.assertIn("mount options: rw,noatime\n", out)
-            self.assertIn("sandbox-check: bubblewrap 0.13.1\n", out)
+            self.assertIn("sandbox-check: bubblewrap 0.11.2\n", out)
+            self.assertRegex(out, r"setuid bubblewrap: on \(-rwx\S+ owner \d+ group \d+\)\n")
+            self.assertIn("trivial command as alpine: fails: bwrap: Creating new namespace failed\n", out)
             self.assertIn("sandbox as alpine: fails: bwrap: Creating new namespace failed", out)
 
     def test_reports_nosuid_and_a_working_sandbox(self):
@@ -250,6 +258,12 @@ class SandboxCheckTests(unittest.TestCase):
             result = self.run_checks(self.make_root(temp), "nosuid,noatime", bwrap_ok=True)
             self.assertIn("nosuid blocks setuid bubblewrap", result.stdout)
             self.assertIn("sandbox as alpine: works (unprivileged bubblewrap)", result.stdout)
+            self.assertIn("trivial command as alpine: ok\n", result.stdout)
+
+    def test_images_without_setuid_bubblewrap_say_so(self):
+        with tempfile.TemporaryDirectory() as temp:
+            result = self.run_checks(self.make_root(temp, setuid=False))
+            self.assertIn("sandbox-check: setuid bubblewrap: not in this image\n", result.stdout)
 
     def test_images_without_the_probe_skip_quietly(self):
         with tempfile.TemporaryDirectory() as temp:

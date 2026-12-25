@@ -1,0 +1,4 @@
+description = "Setuid bubblewrap 0.11.2 so WebKit can sandbox without unprivileged user namespaces"
+requires = ["sandbox-check"]
+build_packages = ["build-base", "meson", "libcap-dev"]
+packages = ["bubblewrap", "libcap2"]

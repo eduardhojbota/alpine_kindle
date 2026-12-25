@@ -38,10 +38,20 @@ jobs:
           python3 -m tools.akb build "$PROFILE"
           python3 -m tools.akb verify "$PROFILE"
 
+      - name: Check setuid bubblewrap survives into the ext3 image
+        run: |
+          gid=$(docker run --rm --platform linux/arm/v7 "alpine-kindle:$PROFILE" getent group bwrap | cut -d: -f3)
+          stat=$(debugfs -R 'stat /usr/bin/bwrap' alpine.ext3 2>/dev/null)
+          printf '%s\n' "$stat" | head -n 3
+          printf '%s\n' "$stat" | grep -Eq 'Mode: +04750 '
+          printf '%s\n' "$stat" | grep -Eq "User: +0 +Group: +$gid "
+
       - name: Check package installs
         run: |
           docker run --rm --platform linux/arm/v7 "alpine-kindle:$PROFILE" \
-            sh -euc 'apk update && apk add --simulate htop'
+            sh -euc 'apk update && apk add --simulate htop
+              # A real install runs the apk hook that keeps bubblewrap setuid.
+              apk add -q htop && test "$(stat -c "%a %G" /usr/bin/bwrap)" = "4750 bwrap"'
 
       - name: Record footprint
         run: |

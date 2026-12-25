@@ -1,1 +1,1 @@
-features = ["base", "user", "openbox-desktop", "sandbox-check", "kindle-perf-log"]
+features = ["base", "user", "openbox-desktop", "sandbox-check", "setuid-bwrap", "kindle-perf-log"]

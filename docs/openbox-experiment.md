@@ -130,17 +130,38 @@ read state and never stop Alpine from starting:
   seccomp filter can be created, as root and as the `alpine` user's ID, first on
   the Kindle side and then inside the chroot. `ok` means it worked; otherwise
   the error name (for example `EPERM`) is shown;
-- the Alpine image's mount options, the bubblewrap version, and whether a
-  sandbox shaped like WebKit's (new UTS, PID, network and IPC namespaces, a new
-  session and a seccomp filter) works for `alpine`, with bubblewrap's error.
+- the Alpine image's mount options (`nosuid` would block setuid bubblewrap),
+  the bubblewrap version, whether setuid bubblewrap is on with the file's mode
+  and owner, whether bubblewrap can run a trivial command for `alpine`, and
+  whether a sandbox shaped like WebKit's (new UTS, PID, network and IPC
+  namespaces, a new session and a seccomp filter) works for `alpine`, each with
+  bubblewrap's error if not.
 
 When Badwolf starts it adds one more line, saying whether it runs with the
-WebKit sandbox or without it (**Web (unsafe)**), and why.
+WebKit sandbox (setuid or unprivileged bubblewrap) or without it, and why. The
+panel shows **Web** when sandboxed and **Web (unsafe)** otherwise.
 
 `user=ok` on the Kindle side but `user=EPERM` in the chroot means the kernel
-allows user namespaces but the chroot blocks them; entering Alpine through
-`pivot_root` instead of `chroot` could then let the normal bubblewrap sandbox
-work. `user=EPERM` or missing options on the Kindle side mean the kernel itself
-lacks them. A setuid bubblewrap is not used: bubblewrap 0.12 and later dropped
-setuid support, and the last release with it (0.11.2) has an unfixed sandbox
-escape (CVE-2026-87766).
+allows user namespaces but the chroot blocks them. `user=EPERM` or missing
+options on the Kindle side mean the kernel itself lacks them.
+
+### Setuid bubblewrap
+
+WebKit normally needs unprivileged user namespaces, which the chroot or this
+kernel may refuse. A setuid-root bubblewrap creates the namespaces as root and
+then drops privileges, so it doesn't need them. Alpine's bubblewrap (0.12 and
+later) can no longer run setuid, so the image builds **bubblewrap 0.11.2**, the
+last release that can, and installs it as `/usr/bin/bwrap`, the path WebKit
+runs. It is mode `4750 root:bwrap`, so only the `alpine` user (the only member
+of the `bwrap` group) can run it. An apk hook puts it back if an upgrade of
+Alpine's `bubblewrap` package replaces it.
+
+Known risk: 0.11.2 has a high-severity sandbox escape, CVE-2026-87766
+(GHSA-pxhw-h44j-8pfx), fixed only in 0.12, which dropped setuid support. In
+setuid mode a malicious page that breaks out of WebKit's web process could use
+it to write files as root. On this image `alpine` can already become root with
+`sudo` and the default password, and the alternative is no browser sandbox at
+all, so the setuid build is still the safer choice here; change the `alpine`
+password if that matters to you. To go back to Alpine's bubblewrap (and the
+**Web (unsafe)** mode if it can't sandbox), run `sudo kindle-bwrap-setuid off`;
+`sudo kindle-bwrap-setuid on` switches back.

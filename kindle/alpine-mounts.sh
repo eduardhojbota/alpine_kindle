@@ -90,6 +90,20 @@ sandbox_checks() (
         *) echo "sandbox-check: Alpine image mount options: ${flags:-unknown}" ;;
     esac
     echo "sandbox-check: $(chroot "$root" bwrap --version 2>&1 | head -n 1)"
+    toggle=/usr/local/sbin/kindle-bwrap-setuid
+    if [ -x "$root$toggle" ]; then
+        # The Kindle's BusyBox may lack stat -c, so read the mode from ls.
+        # shellcheck disable=SC2012
+        echo "sandbox-check: setuid bubblewrap: $(chroot "$root" "$toggle" status 2>&1 | head -n 1)" \
+            "($(ls -ln "$root/usr/bin/bwrap" 2>&1 | awk '{ print $1, "owner", $3, "group", $4 }'))"
+    else
+        echo 'sandbox-check: setuid bubblewrap: not in this image'
+    fi
+    if result=$(chroot "$root" su alpine -s /bin/sh -c 'exec /usr/bin/bwrap --ro-bind / / /bin/true' 2>&1); then
+        echo 'sandbox-check: bubblewrap trivial command as alpine: ok'
+    else
+        echo "sandbox-check: bubblewrap trivial command as alpine: fails: $(printf '%s' "${result:-no output}" | tr '\n' ' ')"
+    fi
     if result=$(chroot "$root" su alpine -s /bin/sh -c \
         'HOME=/home/alpine /usr/local/libexec/kindle/badwolf-sandbox --check' 2>&1); then
         echo "sandbox-check: WebKit-style bubblewrap sandbox as alpine: works ($result)"

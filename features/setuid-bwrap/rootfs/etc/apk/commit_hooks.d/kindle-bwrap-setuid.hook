@@ -1,0 +1,5 @@
+#!/bin/sh
+# An apk upgrade of bubblewrap replaces /usr/bin/bwrap; keep the setuid build.
+[ "${1:-}" = post-commit ] || exit 0
+/usr/local/sbin/kindle-bwrap-setuid apply || echo 'kindle-bwrap-setuid: could not restore setuid bubblewrap' >&2
+exit 0
