@@ -1,17 +1,46 @@
 #!/bin/sh
-# Succeed when bubblewrap can create WebKitGTK's sandbox namespaces.
+# Succeed when bubblewrap can build a sandbox like WebKitGTK's: new UTS, PID,
+# network and IPC namespaces, a new session and a seccomp filter.
 # Otherwise log the fallback and label the user's Badwolf menu entry.
+# With --describe, also print the sandbox mode or bubblewrap's error on stdout.
+# --check prints the same but changes nothing (for start-up diagnostics).
 menu=${XDG_DATA_HOME:-$HOME/.local/share}/applications/badwolf.desktop
 log=${XDG_CACHE_HOME:-$HOME/.cache}/badwolf-sandbox.log
-if bwrap --unshare-all --die-with-parent --ro-bind / / --proc /proc --dev /dev /bin/true 2>/dev/null; then
-    rm -f "$menu"
+describe=
+check=
+case "${1:-}" in
+    --describe) describe=1 ;;
+    --check) describe=1 check=1 ;;
+esac
+filter=$(mktemp "${TMPDIR:-/tmp}/badwolf-seccomp.XXXXXX") || exit 1
+# One classic BPF instruction, little-endian: return SECCOMP_RET_ALLOW.
+printf '\006\000\000\000\000\000\377\177' > "$filter"
+error=$(bwrap --unshare-uts --unshare-pid --unshare-net --unshare-ipc --new-session \
+    --ro-bind / / --dev /dev --proc /proc --tmpfs /tmp --seccomp 9 /bin/true 9<"$filter" 2>&1)
+status=$?
+rm -f "$filter"
+if [ "$status" -eq 0 ]; then
+    [ -n "$check" ] || rm -f "$menu"
+    if [ -n "$describe" ]; then
+        bwrap_path=$(command -v bwrap)
+        if [ -u "$bwrap_path" ]; then echo 'setuid bubblewrap'; else echo 'unprivileged bubblewrap'; fi
+    fi
     exit 0
+fi
+error=$(printf '%s' "${error:-exit status $status}" | tr '\n' ' ')
+if [ -n "$check" ]; then
+    printf '%s\n' "$error"
+    exit 1
 fi
 mkdir -p "${menu%/*}" "${log%/*}"
 sed -e 's/^Name=Badwolf$/Name=Badwolf (no sandbox)/' \
     -e 's/^Comment=.*/Comment=Web browser running without the WebKit sandbox because bubblewrap is unavailable/' \
     /usr/local/share/applications/badwolf.desktop > "$menu"
-message="$(date '+%Y-%m-%d %H:%M:%S') bubblewrap cannot create namespaces; Badwolf runs with WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1"
+message="$(date '+%Y-%m-%d %H:%M:%S') bubblewrap cannot create WebKit's sandbox ($error); Badwolf runs with WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1"
 printf '%s\n' "$message" >> "$log"
-printf 'badwolf: %s\n' "$message" >&2
+if [ -n "$describe" ]; then
+    printf '%s\n' "$error"
+else
+    printf 'badwolf: %s\n' "$message" >&2
+fi
 exit 1

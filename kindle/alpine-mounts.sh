@@ -49,8 +49,54 @@ mount_alpine() {
         mount_step 'verify Kindle storage mount' mount_source "$storage" >/dev/null &&
         mount_step 'copy /etc/hosts' cp /etc/hosts "$root/etc/hosts" &&
         mount_step 'set /dev/shm permissions' chmod a+w /dev/shm &&
-        echo "Kindle storage mounted at /home/alpine/kindle"
+        echo "Kindle storage mounted at /home/alpine/kindle" &&
+        { sandbox_checks "$root" || :; }
 }
+
+# Read-only, non-fatal diagnostics for WebKit's bubblewrap sandbox, one
+# "sandbox-check:" line each, comparing the Kindle side with the chroot.
+sandbox_checks() (
+    root=$1
+    probe=/usr/local/libexec/kindle/kindle-ns-probe
+    if [ ! -x "$root$probe" ]; then
+        echo 'sandbox-check: skipped; this image has no namespace probe.'
+        return 0
+    fi
+    echo "sandbox-check: kernel $(uname -r 2>/dev/null || echo unknown);" \
+        "max_user_namespaces=$(cat /proc/sys/user/max_user_namespaces 2>/dev/null || echo absent);" \
+        "unprivileged_userns_clone=$(cat /proc/sys/kernel/unprivileged_userns_clone 2>/dev/null || echo absent)"
+    options='USER_NS|PID_NS|NET_NS|IPC_NS|UTS_NS|NAMESPACES|SECCOMP|SECCOMP_FILTER'
+    if [ -r /proc/config.gz ] &&
+        config=$({ zcat /proc/config.gz 2>/dev/null || gzip -dc /proc/config.gz; } |
+            grep -E "^(# )?CONFIG_($options)[= ]") && [ -n "$config" ]; then
+        echo "sandbox-check: kernel config: $(printf '%s\n' "$config" |
+            sed -e 's/^# CONFIG_\([A-Z_]*\) is not set$/\1=n/' -e 's/^CONFIG_//' | tr '\n' ' ')"
+    else
+        echo "sandbox-check: kernel config: /proc/config.gz unavailable;" \
+            "/proc/self/ns has: $(for ns in /proc/self/ns/*; do printf '%s ' "${ns##*/}"; done)"
+    fi
+    ids=$(awk -F: '$1 == "alpine" { print $3, $4; exit }' "$root/etc/passwd" 2>/dev/null)
+    [ -n "$ids" ] || ids='1000 1000'
+    # The probe is static, so it also runs outside the chroot.
+    echo "sandbox-check: Kindle side, root: $("$root$probe" 2>&1)"
+    # shellcheck disable=SC2086 # UID and GID are separate arguments.
+    echo "sandbox-check: Kindle side, alpine's uid: $("$root$probe" $ids 2>&1)"
+    echo "sandbox-check: chroot, root: $(chroot "$root" "$probe" 2>&1)"
+    # shellcheck disable=SC2086
+    echo "sandbox-check: chroot, alpine's uid: $(chroot "$root" "$probe" $ids 2>&1)"
+    flags=$(read_mounts | awk -v root="$root" '$2 == root { options = $4 } END { print options }')
+    case ",$flags," in
+        *,nosuid,*) echo "sandbox-check: Alpine image mounted with $flags; nosuid blocks setuid bubblewrap." ;;
+        *) echo "sandbox-check: Alpine image mount options: ${flags:-unknown}" ;;
+    esac
+    echo "sandbox-check: $(chroot "$root" bwrap --version 2>&1 | head -n 1)"
+    if result=$(chroot "$root" su alpine -s /bin/sh -c \
+        'HOME=/home/alpine /usr/local/libexec/kindle/badwolf-sandbox --check' 2>&1); then
+        echo "sandbox-check: WebKit-style bubblewrap sandbox as alpine: works ($result)"
+    else
+        echo "sandbox-check: WebKit-style bubblewrap sandbox as alpine: fails: $(printf '%s' "$result" | tr '\n' ' ')"
+    fi
+)
 
 alpine_pids() {
     for process in /proc/[0-9]*; do

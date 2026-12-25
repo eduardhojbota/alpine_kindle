@@ -184,3 +184,75 @@ class StopProcessTests(unittest.TestCase):
             self.assertEqual(signals, ["kill -TERM 41", "kill -TERM 42", "kill -KILL 42"])
             self.assertIn("killing PID 42", result.stdout)
             self.assertIn("no Alpine processes remain", result.stdout)
+
+
+CHECK_HARNESS = r"""
+. "$1"
+root=$2
+read_mounts() { printf '/dev/loop/0 %s ext3 rw,%s 0 0\n' "$root" "$MOUNT_OPTIONS"; }
+# Run chroot and su commands against the fake root; bwrap resolves to its /usr/bin.
+chroot() {
+    command=$2
+    case "$command" in /*) command=$1$command ;; bwrap) command=$1/usr/bin/bwrap ;; esac
+    shift 2
+    "$command" "$@"
+}
+su() { sh -c "$(printf '%s' "$5" | sed "s|HOME=/home/alpine |HOME=$root/home |; s| /usr/| $root/usr/|")"; }
+sandbox_checks "$root"
+"""
+
+
+class SandboxCheckTests(unittest.TestCase):
+    def run_checks(self, root, mount_options="noatime", bwrap_ok=False):
+        script = root / "usr/local/libexec/kindle/badwolf-sandbox"
+        script.write_text("#!/bin/sh\n" + ("echo 'unprivileged bubblewrap'\n" if bwrap_ok
+                          else "echo 'bwrap: Creating new namespace failed'\nexit 1\n"))
+        script.chmod(0o755)
+        return subprocess.run(
+            ["sh", "-c", CHECK_HARNESS, "test", str(ROOT / "kindle/alpine-mounts.sh"), str(root)],
+            env={"PATH": "/usr/bin:/bin", "MOUNT_OPTIONS": mount_options},
+            capture_output=True, text=True, timeout=10,
+        )
+
+    def make_root(self, temp, probe=True):
+        root = Path(temp)
+        for name in ("usr/local/libexec/kindle", "usr/bin", "etc"):
+            (root / name).mkdir(parents=True)
+        (root / "etc/passwd").write_text("root:x:0:0::/root:/bin/sh\nalpine:x:1234:1235::/home/alpine:/bin/bash\n")
+        if probe:
+            tool = root / "usr/local/libexec/kindle/kindle-ns-probe"
+            tool.write_text('#!/bin/sh\necho "uid=${1:-0} gid=${2:-0} user=Operation not permitted"\n')
+            tool.chmod(0o755)
+        bwrap = root / "usr/bin/bwrap"
+        bwrap.write_text("#!/bin/sh\necho 'bubblewrap 0.13.1'\n")
+        bwrap.chmod(0o755)
+        return root
+
+    def test_logs_each_check_on_one_line(self):
+        with tempfile.TemporaryDirectory() as temp:
+            result = self.run_checks(self.make_root(temp))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            lines = result.stdout.splitlines()
+            self.assertTrue(lines)
+            for line in lines:
+                self.assertTrue(line.startswith("sandbox-check: "), line)
+            out = result.stdout
+            self.assertIn("kernel config: ", out)
+            self.assertIn("Kindle side, root: uid=0 gid=0", out)
+            self.assertIn("Kindle side, alpine's uid: uid=1234 gid=1235", out)
+            self.assertIn("chroot, alpine's uid: uid=1234 gid=1235", out)
+            self.assertIn("mount options: rw,noatime\n", out)
+            self.assertIn("sandbox-check: bubblewrap 0.13.1\n", out)
+            self.assertIn("sandbox as alpine: fails: bwrap: Creating new namespace failed", out)
+
+    def test_reports_nosuid_and_a_working_sandbox(self):
+        with tempfile.TemporaryDirectory() as temp:
+            result = self.run_checks(self.make_root(temp), "nosuid,noatime", bwrap_ok=True)
+            self.assertIn("nosuid blocks setuid bubblewrap", result.stdout)
+            self.assertIn("sandbox as alpine: works (unprivileged bubblewrap)", result.stdout)
+
+    def test_images_without_the_probe_skip_quietly(self):
+        with tempfile.TemporaryDirectory() as temp:
+            result = self.run_checks(self.make_root(temp, probe=False))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout, "sandbox-check: skipped; this image has no namespace probe.\n")

@@ -1,6 +1,10 @@
 #!/bin/sh
-# Keep WebKitGTK's bubblewrap sandbox unless this kernel cannot create it.
-if ! /usr/local/libexec/kindle/badwolf-sandbox; then
+# Keep WebKitGTK's bubblewrap sandbox unless bubblewrap cannot create it here.
+# The mode goes to stderr, which the Kindle launcher appends to alpine.log.
+if mode=$(/usr/local/libexec/kindle/badwolf-sandbox --describe); then
+    echo "sandbox-check: Badwolf started with the WebKit sandbox ($mode)" >&2
+else
+    echo "sandbox-check: Badwolf started WITHOUT the WebKit sandbox (WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1): $mode" >&2
     export WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1
 fi
 exec /usr/bin/badwolf "$@"

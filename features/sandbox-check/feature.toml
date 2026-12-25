@@ -1,0 +1,4 @@
+description = "Static namespace and seccomp probe for the start-up sandbox checks in alpine.log"
+requires = ["badwolf-browser"]
+build_packages = ["build-base", "linux-headers"]
+packages = ["bubblewrap"]

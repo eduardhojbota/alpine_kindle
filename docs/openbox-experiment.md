@@ -117,3 +117,30 @@ use alone does not count as faster.
 
 The image has no swap or zram. Try those only if the logs show memory
 pressure, and never put swap on the Kindle's vfat storage.
+
+## Browser sandbox checks
+
+Each start appends `sandbox-check:` lines to `/mnt/us/alpine.log`. They only
+read state and never stop Alpine from starting:
+
+- the kernel version, `max_user_namespaces`, and the namespace and seccomp
+  options from `/proc/config.gz` (or the entries in `/proc/self/ns` when the
+  kernel doesn't expose its config);
+- which namespaces (`user`, `mount`, `pid`, `net`, `ipc`, `uts`) and whether a
+  seccomp filter can be created, as root and as the `alpine` user's ID, first on
+  the Kindle side and then inside the chroot. `ok` means it worked; otherwise
+  the error name (for example `EPERM`) is shown;
+- the Alpine image's mount options, the bubblewrap version, and whether a
+  sandbox shaped like WebKit's (new UTS, PID, network and IPC namespaces, a new
+  session and a seccomp filter) works for `alpine`, with bubblewrap's error.
+
+When Badwolf starts it adds one more line, saying whether it runs with the
+WebKit sandbox or without it (**Web (unsafe)**), and why.
+
+`user=ok` on the Kindle side but `user=EPERM` in the chroot means the kernel
+allows user namespaces but the chroot blocks them; entering Alpine through
+`pivot_root` instead of `chroot` could then let the normal bubblewrap sandbox
+work. `user=EPERM` or missing options on the Kindle side mean the kernel itself
+lacks them. A setuid bubblewrap is not used: bubblewrap 0.12 and later dropped
+setuid support, and the last release with it (0.11.2) has an unfixed sandbox
+escape (CVE-2026-87766).

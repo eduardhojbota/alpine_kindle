@@ -10,7 +10,7 @@ grep -qx 'Exec=/usr/local/libexec/kindle/badwolf-sandbox' /etc/xdg/autostart/kin
 probe=$(mktemp -d)
 mkdir "$probe/ok" "$probe/fail"
 printf '#!/bin/sh\nexit 0\n' > "$probe/ok/bwrap"
-printf '#!/bin/sh\nexit 1\n' > "$probe/fail/bwrap"
+printf '#!/bin/sh\necho "bwrap: No permissions to create new namespace" >&2\nexit 1\n' > "$probe/fail/bwrap"
 chmod -R a+rX "$probe"
 chmod a+x "$probe/ok/bwrap" "$probe/fail/bwrap"
 install -d -o alpine -g alpine "$probe/home"
@@ -20,8 +20,20 @@ if su alpine -c "env HOME=$probe/home PATH=$probe/fail:\$PATH /usr/local/libexec
 fi
 grep -qx 'Name=Badwolf (no sandbox)' "$probe/home/.local/share/applications/badwolf.desktop"
 grep -q 'WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1' "$probe/home/.cache/badwolf-sandbox.log"
+grep -q 'No permissions to create new namespace' "$probe/home/.cache/badwolf-sandbox.log"
+if reason=$(su alpine -c "env HOME=$probe/home PATH=$probe/fail:\$PATH /usr/local/libexec/kindle/badwolf-sandbox --describe"); then
+    exit 1
+fi
+test "$reason" = 'bwrap: No permissions to create new namespace'
+install -d -o alpine -g alpine "$probe/check-home"
+if reason=$(su alpine -c "env HOME=$probe/check-home PATH=$probe/fail:\$PATH /usr/local/libexec/kindle/badwolf-sandbox --check"); then
+    exit 1
+fi
+test "$reason" = 'bwrap: No permissions to create new namespace'
+test -z "$(ls -A "$probe/check-home")"
 su alpine -c "env HOME=$probe/home PATH=$probe/ok:\$PATH /usr/local/libexec/kindle/badwolf-sandbox"
 test ! -e "$probe/home/.local/share/applications/badwolf.desktop"
+test "$(su alpine -c "env HOME=$probe/home PATH=$probe/ok:\$PATH /usr/local/libexec/kindle/badwolf-sandbox --describe")" = 'unprivileged bubblewrap'
 rm -rf "$probe"
 for type in text/html application/xhtml+xml x-scheme-handler/http x-scheme-handler/https; do
     su -l alpine -c "LC_ALL=C gio mime '$type'" |
