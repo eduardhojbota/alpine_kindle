@@ -35,6 +35,7 @@ HARNESS = r"""
 . "$1"
 cd "$2"
 kindle_home_timeout=8
+kindle_jobs_file=$PWD/jobs
 status() {
     case "$1" in
         lab126_gui)
@@ -111,3 +112,42 @@ class KindleGuiTests(unittest.TestCase):
         result, steps = self.restore("ok", lipc=False)
         self.assertIn("LIPC tools are unavailable", result.stdout)
         self.assertEqual(steps, ["start lab126_gui", "reboot"])
+
+
+JOBS_HARNESS = r"""
+. "$1"
+cd "$2"
+kindle_jobs_file=$PWD/jobs
+initctl() { [ "$1" = list ] && cat initctl.out; }
+printf '%s\n' 'alpine stop/waiting' 'lab126_gui start/running, process 10' \
+    'volumd start/running, process 11' 'usbms start/running, process 12' \
+    'tmpfs stop/waiting' 'webreader (one) start/running, process 13' > initctl.out
+stop lab126_gui
+# Stopping the GUI took USB storage down with it; only volumd came back.
+printf '%s\n' 'lab126_gui start/running, process 20' 'volumd start/running, process 11' \
+    'usbms stop/waiting' > initctl.out
+# Recovery may restart the GUI again; that must not replace the record.
+stop lab126_gui
+restart_kindle_jobs
+test ! -e jobs
+"""
+
+
+class KindleJobTests(unittest.TestCase):
+    def test_jobs_stopped_with_the_gui_are_started_again(self):
+        with tempfile.TemporaryDirectory() as temp:
+            stubs = Path(temp, "bin")
+            stubs.mkdir()
+            for name in ("start", "stop"):
+                path = stubs / name
+                path.write_text(f'#!/bin/sh\necho "{name} $*" >> transitions\n')
+                path.chmod(0o755)
+            result = subprocess.run(
+                ["sh", "-ec", JOBS_HARNESS, "test", str(ROOT / "kindle/alpine-mounts.sh"), temp],
+                env={"PATH": f"{stubs}:{os.environ['PATH']}"},
+                capture_output=True, text=True, timeout=10, cwd=temp,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            steps = Path(temp, "transitions").read_text().splitlines()
+            self.assertEqual(steps, ["stop lab126_gui", "stop lab126_gui", "start usbms"])
+            self.assertIn("Recorded 2 running Kindle jobs", result.stdout)

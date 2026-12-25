@@ -126,3 +126,29 @@ class KindleMountTests(unittest.TestCase):
 
     def test_busy_storage_is_retried_without_detaching_loop(self):
         self.run_mounts(True, "busy")
+
+
+class StorageHolderTests(unittest.TestCase):
+    def test_reports_processes_using_kindle_storage_except_the_launcher_log(self):
+        with tempfile.TemporaryDirectory() as temp:
+            us = Path(temp, "us")
+            (us / "documents").mkdir(parents=True)
+            Path(temp, "base-us").mkdir()
+            holder = subprocess.Popen(["sleep", "30"], cwd=us / "documents")
+            with open(us / "alpine.log", "a") as log:
+                logger = subprocess.Popen(["sleep", "30"], stdout=log, cwd=temp)
+            try:
+                result = subprocess.run(
+                    ["sh", "-ec", '. "$1"; alpine_userstore=$2/us; '
+                     'alpine_image=$2/base-us/alpine.ext3; report_userstore_holders',
+                     "test", str(ROOT / "kindle/alpine-mounts.sh"), temp],
+                    capture_output=True, text=True, timeout=20,
+                )
+            finally:
+                holder.kill()
+                logger.kill()
+                holder.wait()
+                logger.wait()
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn(f"PID {holder.pid} (sleep): {us}/documents", result.stdout)
+            self.assertNotIn(f"PID {logger.pid} ", result.stdout)

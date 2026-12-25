@@ -81,6 +81,7 @@ detach_alpine_loops() {
         fi
     fi
     status=0
+    [ -n "$loops" ] || echo 'Alpine teardown: no Alpine loop device remains.'
     for device in $loops; do
         if printf '%s\n' "$2" | awk -v device="$device" '
             { source = $1; sub(/^\/dev\/loop\//, "/dev/loop", source) }
@@ -92,6 +93,8 @@ detach_alpine_loops() {
         elif ! losetup -d "$device"; then
             echo "Could not detach Alpine loop device $device." >&2
             status=1
+        else
+            echo "Alpine teardown: loop device $device detached."
         fi
     done
     return "$status"
@@ -108,7 +111,9 @@ unmount_alpine() {
         /dev/loop/*|/dev/loop[0-9]*) ;;
         *) loop= ;;
     esac
+    echo "Alpine teardown: stopping processes in $root."
     signal_alpine -TERM "$root"
+    swapoff_alpine "$root"
     sync
     for attempt in 1 2 3 4; do
         mounts=$(read_mounts) || mounts=
@@ -122,26 +127,98 @@ unmount_alpine() {
             path=$(printf '%b.' "$(printf '%s' "$entry" | sed 's/\\/\\0/g')")
             path=${path%.}
             if [ "$(physical_directory "$path" 2>/dev/null)" = "$path" ]; then
-                umount "$path" 2>/dev/null || :
+                umount "$path" 2>/dev/null || echo "Alpine teardown: unmount $path failed (attempt $attempt)."
             fi
         done
         if mounts=$(read_mounts) &&
             remaining=$(printf '%s\n' "$mounts" | alpine_mount_targets "$root") &&
             [ -z "$remaining" ]; then
-            detach_alpine_loops "$loop" "$mounts"
-            return $?
+            echo 'Alpine teardown: all Alpine mounts removed.'
+            detach_alpine_loops "$loop" "$mounts" || { report_userstore_holders; return 1; }
+            report_userstore_holders
+            return 0
         fi
         if [ "$attempt" = 2 ]; then
+            echo 'Alpine teardown: killing remaining Alpine processes.'
             signal_alpine -KILL "$root"
         fi
         sleep 1
     done
     echo "Could not confirm all Alpine mounts under $root were removed; do not enable USB mass storage." >&2
+    report_userstore_holders
     return 1
+}
+
+# Swap inside the image would keep the loop device busy.
+swapoff_alpine() {
+    [ -r /proc/swaps ] || return 0
+    awk 'NR > 1 { print $1 }' /proc/swaps | while IFS= read -r swap; do
+        case "$swap" in
+            "$1"/*)
+                if swapoff "$swap"; then
+                    echo "Alpine teardown: swap $swap turned off."
+                else
+                    echo "Alpine teardown: swapoff $swap failed." >&2
+                fi ;;
+        esac
+    done
+}
+
+# Lists processes whose working directory or open files are on Kindle storage;
+# any of them can stop the Kindle from exporting it over USB.
+report_userstore_holders() {
+    base=${alpine_image%/*}
+    {
+        ls -ld /proc/[0-9]*/cwd
+        ls -l /proc/[0-9]*/fd
+    } 2>/dev/null | awk -v us="$alpine_userstore" -v base="$base" -v self="$$" '
+        /^\/proc\/[0-9]+\/fd:$/ { split($0, part, "/"); pid = part[3]; next }
+        / -> / {
+            target = $0; sub(/.* -> /, "", target)
+            owner = pid
+            if ($0 ~ /\/proc\/[0-9]+\/cwd -> /) {
+                owner = $0; sub(/.*\/proc\//, "", owner); sub(/\/.*/, "", owner)
+            }
+            if (owner == self || target == us "/alpine.log" || target == base "/alpine.log") next
+            if (target == us || index(target, us "/") == 1 || target == base || index(target, base "/") == 1)
+                if (!(owner in seen)) { seen[owner] = 1; print owner, target }
+        }' | {
+        found=0
+        while read -r pid target; do
+            comm=$(cat "/proc/$pid/comm" 2>/dev/null) || comm='?'
+            echo "Kindle storage still in use by PID $pid ($comm): $target"
+            found=1
+        done
+        [ "$found" = 1 ] || echo 'Alpine teardown: no process holds Kindle storage.'
+    }
 }
 
 kindle_home_app=com.lab126.booklet.home
 kindle_home_timeout=60
+kindle_jobs_file=/tmp/alpine-kindle-jobs
+
+running_kindle_jobs() {
+    initctl list 2>/dev/null |
+        awk '$2 ~ /^start\/running/ && $1 != "alpine" && $1 != "lab126_gui" { print $1 }'
+}
+
+# Stock services that stop with the Kindle GUI but don't come back with it
+# (for example USB storage export) are restarted after Home is restored.
+restart_kindle_jobs() {
+    [ -s "$kindle_jobs_file" ] || { rm -f "$kindle_jobs_file"; return 0; }
+    now=$(running_kindle_jobs) || now=
+    missing=0
+    while IFS= read -r job; do
+        [ -n "$job" ] || continue
+        if ! printf '%s\n' "$now" | grep -Fqx "$job"; then
+            missing=1
+            kindle_log "Kindle job $job was running before Alpine; starting it."
+            command start "$job" || kindle_log "start $job failed (exit status $?)."
+        fi
+    done < "$kindle_jobs_file"
+    [ "$missing" = 1 ] || kindle_log 'All Kindle jobs that ran before Alpine are running.'
+    rm -f "$kindle_jobs_file"
+}
 
 kindle_log() {
     echo "$(date '+%H:%M:%S') $*"
@@ -243,8 +320,23 @@ restore_kindle_gui() (
 # The installed Upstart job ends post-stop with `start lab126_gui`; recover Home there too.
 start() {
     if [ "$#" = 1 ] && [ "$1" = lab126_gui ]; then
-        restore_kindle_gui
+        restored=0
+        restore_kindle_gui || restored=$?
+        restart_kindle_jobs
+        return "$restored"
     else
         command start "$@"
     fi
+}
+
+# The installed Upstart job runs `stop lab126_gui` before Alpine starts; record
+# which stock jobs were running so they can be restored afterwards. Keep an
+# existing record: the GUI restart during recovery must not replace it.
+stop() {
+    if [ "$#" = 1 ] && [ "$1" = lab126_gui ] && [ ! -e "$kindle_jobs_file" ]; then
+        if running_kindle_jobs > "$kindle_jobs_file"; then
+            kindle_log "Recorded $(wc -l < "$kindle_jobs_file") running Kindle jobs before stopping the Kindle GUI."
+        fi
+    fi
+    command stop "$@"
 }
