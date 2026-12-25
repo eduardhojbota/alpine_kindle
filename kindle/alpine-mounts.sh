@@ -52,12 +52,43 @@ mount_alpine() {
         echo "Kindle storage mounted at /home/alpine/kindle"
 }
 
-signal_alpine() {
+alpine_pids() {
     for process in /proc/[0-9]*; do
-        if [ "$(readlink "$process/root" 2>/dev/null)" = "$2" ]; then
-            kill "$1" "${process##*/}" 2>/dev/null || :
+        if [ "$(readlink "$process/root" 2>/dev/null)" = "$1" ]; then
+            echo "${process##*/}"
         fi
     done
+}
+
+signal_alpine() {
+    for pid in $(alpine_pids "$2"); do
+        kill "$1" "$pid" 2>/dev/null || :
+    done
+}
+
+# Sends TERM to every process inside the chroot, waits for them to exit, then
+# KILLs any that remain, whatever the mount state, and logs what was left.
+stop_alpine_processes() {
+    echo "Alpine teardown: stopping processes in $1."
+    signal_alpine -TERM "$1"
+    tick=0
+    while [ -n "$(alpine_pids "$1")" ] && [ "$tick" -lt "${alpine_term_wait:-5}" ]; do
+        sleep 1
+        tick=$((tick + 1))
+    done
+    left=$(alpine_pids "$1")
+    [ -n "$left" ] || { echo 'Alpine teardown: no Alpine processes remain.'; return 0; }
+    for pid in $left; do
+        echo "Alpine teardown: killing PID $pid ($(cat "/proc/$pid/comm" 2>/dev/null || echo '?'))."
+    done
+    signal_alpine -KILL "$1"
+    sleep 1
+    left=$(alpine_pids "$1")
+    if [ -n "$left" ]; then
+        echo "Alpine teardown: processes still running after KILL: $(printf '%s ' "$left" | tr '\n' ' ')" >&2
+        return 1
+    fi
+    echo 'Alpine teardown: no Alpine processes remain.'
 }
 
 alpine_mount_targets() {
@@ -111,8 +142,7 @@ unmount_alpine() {
         /dev/loop/*|/dev/loop[0-9]*) ;;
         *) loop= ;;
     esac
-    echo "Alpine teardown: stopping processes in $root."
-    signal_alpine -TERM "$root"
+    stop_alpine_processes "$root" || :
     swapoff_alpine "$root"
     sync
     for attempt in 1 2 3 4; do
@@ -139,8 +169,7 @@ unmount_alpine() {
             return 0
         fi
         if [ "$attempt" = 2 ]; then
-            echo 'Alpine teardown: killing remaining Alpine processes.'
-            signal_alpine -KILL "$root"
+            stop_alpine_processes "$root" || :
         fi
         sleep 1
     done

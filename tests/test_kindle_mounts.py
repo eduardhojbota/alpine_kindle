@@ -152,3 +152,35 @@ class StorageHolderTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn(f"PID {holder.pid} (sleep): {us}/documents", result.stdout)
             self.assertNotIn(f"PID {logger.pid} ", result.stdout)
+
+
+STOP_HARNESS = r"""
+. "$1"
+cd "$2"
+sleep() { :; }
+# PID 41 exits on TERM; PID 42 ignores TERM and only exits on KILL.
+printf '41\n42\n' > alive
+alpine_pids() { [ "$1" = /root-under-test ] && cat alive; }
+kill() {
+    echo "kill $1 $2" >> signals
+    case "$1:$2" in
+        -TERM:41|-KILL:*) grep -vx "$2" alive > next || :; mv next alive ;;
+    esac
+}
+stop_alpine_processes /root-under-test
+test ! -s alive
+"""
+
+
+class StopProcessTests(unittest.TestCase):
+    def test_processes_ignoring_term_are_killed_even_without_mounts(self):
+        with tempfile.TemporaryDirectory() as temp:
+            result = subprocess.run(
+                ["sh", "-ec", STOP_HARNESS, "test", str(ROOT / "kindle/alpine-mounts.sh"), temp],
+                env={"PATH": "/usr/bin:/bin"}, capture_output=True, text=True, timeout=10,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            signals = Path(temp, "signals").read_text().splitlines()
+            self.assertEqual(signals, ["kill -TERM 41", "kill -TERM 42", "kill -KILL 42"])
+            self.assertIn("killing PID 42", result.stdout)
+            self.assertIn("no Alpine processes remain", result.stdout)
